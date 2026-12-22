@@ -5,8 +5,10 @@ type Db = SupabaseClient<any>;
 class DarajaRejectedError extends Error {}
 
 const required = (name: string) => {
-  const value = process.env[name]?.trim();
+  let value = process.env[name]?.trim();
   if (!value) throw new Error(`Missing server environment variable: ${name}`);
+  if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1).trim();
+  if (value.endsWith('\\')) throw new Error(`${name} ends with a backslash. Remove the line-continuation character from the environment value.`);
   return value;
 };
 

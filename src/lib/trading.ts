@@ -34,15 +34,27 @@ export function settleTrade(
   return won ? { status: "won", payout: payoutFor(stake) } : { status: "lost", payout: 0 };
 }
 
+export function binaryLastDigit(price: number): number {
+  return Math.abs(Math.round(price * 100)) % 10;
+}
+
 export function settleBinaryTrade(type: BinaryContractType, direction: Direction, entry: number, close: number, stake: number, barrier = entry): { status: Exclude<TradeStatus, "active">; payout: number } {
+  const digit = binaryLastDigit(close);
   if (type === "even_odd") {
-    const digit = Math.floor(Math.abs(close)) % 10;
     const won = direction === "buy" ? digit % 2 === 0 : digit % 2 === 1;
     return won ? { status: "won", payout: payoutFor(stake) } : { status: "lost", payout: 0 };
   }
-  const threshold = type === "over_under" ? barrier : entry;
-  if (close === threshold) return { status: "draw", payout: round2(stake) };
-  const won = direction === "buy" ? close > threshold : close < threshold;
+  if (type === "over_under") {
+    if (barrier > 9) {
+      if (close === barrier) return { status: "draw", payout: round2(stake) };
+      const legacyWon = direction === "buy" ? close > barrier : close < barrier;
+      return legacyWon ? { status: "won", payout: payoutFor(stake) } : { status: "lost", payout: 0 };
+    }
+    const won = direction === "buy" ? digit > barrier : digit < barrier;
+    return won ? { status: "won", payout: payoutFor(stake) } : { status: "lost", payout: 0 };
+  }
+  if (close === entry) return { status: "draw", payout: round2(stake) };
+  const won = direction === "buy" ? close > entry : close < entry;
   return won ? { status: "won", payout: payoutFor(stake) } : { status: "lost", payout: 0 };
 }
 

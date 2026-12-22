@@ -16,7 +16,7 @@ function serviceDatabase() {
 const tradeInput = z.object({
   requestId: z.string().uuid(), symbol: z.string().max(16), direction: z.enum(['buy', 'sell']),
   stake: z.number().positive(), duration: z.number().int(), byRobot: z.boolean().optional().default(false), marketSource: z.enum(['okx', 'inhouse']).optional().default('okx'),
-  binaryType: z.enum(['up_down', 'over_under', 'even_odd']).optional(), barrier: z.number().positive().optional(),
+  binaryType: z.enum(['up_down', 'over_under', 'even_odd']).optional(), barrier: z.number().int().min(0).max(9).optional(),
 });
 
 function marketSpec(symbol: string) {
@@ -133,6 +133,7 @@ export const getRealTradingData = createServerFn({ method: 'GET' }).middleware([
 
 export const placeRealTrade = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth]).inputValidator((value: unknown) => tradeInput.parse(value)).handler(async ({ data, context }) => {
   if (![5, 10, 15, 30, 60, 120, 300].includes(data.duration)) throw new Error('Choose a supported trade duration');
+  if (data.binaryType === 'over_under' && data.barrier === undefined) throw new Error('Choose the digit for your Over/Under contract');
   const db = serviceDatabase();
   const quote = await marketQuote(db, data.symbol, data.marketSource);
   if (data.marketSource === 'okx' && Date.now() - quote.timestamp > 5000) throw new Error('The OKX quote is stale; wait for a fresh market update');

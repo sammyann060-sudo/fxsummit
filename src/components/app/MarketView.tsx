@@ -511,6 +511,7 @@ function TradePanel({ symbol, marketSource, binary = false }: { symbol: string; 
   const q = getQuote(symbol);
   const d = getSymbol(symbol).decimals;
   const labels = binary ? binaryType === 'even_odd' ? ['EVEN', 'ODD'] : binaryType === 'over_under' ? ['OVER', 'UNDER'] : ['UP', 'DOWN'] : ['SELL', 'BUY'];
+  const settlementType = binary && binaryType !== 'up_down' ? binaryType : undefined;
   useEffect(() => { if (binary && barrier === 0) setBarrier(q.mid); }, [binary, barrier, q.mid]);
 
   return (
@@ -527,8 +528,8 @@ function TradePanel({ symbol, marketSource, binary = false }: { symbol: string; 
         <span className="tabular text-[13px] font-bold text-success">{t.real ? `${payoutFor(t.stake).toFixed(2)} USDT` : `$${payoutFor(t.stake).toFixed(2)}`}</span>
       </div>
       <div className="mt-[3.5px] grid grid-cols-2 gap-[9px]">
-        <TradeButton variant="sell" label={labels[1]!} price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.bid.toFixed(d)} disabled={!t.canTrade || (binary && binaryType === 'over_under' && barrier <= 0)} onClick={() => void t.trade("sell", binary ? binaryType : undefined, barrier)} />
-        <TradeButton variant="buy" label={labels[0]!} price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.ask.toFixed(d)} disabled={!t.canTrade || (binary && binaryType === 'over_under' && barrier <= 0)} onClick={() => void t.trade("buy", binary ? binaryType : undefined, barrier)} />
+        <TradeButton variant="sell" label={labels[1]!} price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.bid.toFixed(d)} disabled={!t.canTrade || (binary && binaryType === 'over_under' && barrier <= 0)} onClick={() => void t.trade("sell", settlementType, barrier)} />
+        <TradeButton variant="buy" label={labels[0]!} price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.ask.toFixed(d)} disabled={!t.canTrade || (binary && binaryType === 'over_under' && barrier <= 0)} onClick={() => void t.trade("buy", settlementType, barrier)} />
       </div>
       {t.disabledReason && <TradeGateNotice message={t.disabledReason} fundingRequired={t.insufficientBalance} compact />}
     </div>
@@ -618,6 +619,7 @@ function ManualTrade({ symbol, marketSource, binary = false }: { symbol: string;
   const q = getQuote(symbol);
   const d = getSymbol(symbol).decimals;
   const labels = binary ? binaryType === 'even_odd' ? ['EVEN', 'ODD'] : binaryType === 'over_under' ? ['OVER', 'UNDER'] : ['UP', 'DOWN'] : ['SELL', 'BUY'];
+  const settlementType = binary && binaryType !== 'up_down' ? binaryType : undefined;
   useEffect(() => { if (binary && barrier === 0) setBarrier(q.mid); }, [binary, barrier, q.mid]);
   return (
     <aside aria-label="Manual trade" className="flex w-[262px] shrink-0 flex-col overflow-y-auto border-l border-border bg-background px-[15px] pt-[11px]">
@@ -632,8 +634,8 @@ function ManualTrade({ symbol, marketSource, binary = false }: { symbol: string;
         <span className="tabular text-[15px] font-bold text-success">{t.real ? `${payoutFor(t.stake).toFixed(2)} USDT` : `$${payoutFor(t.stake).toFixed(2)}`}</span>
       </div>
       <div className="mt-[10px] space-y-[12px]">
-        <BigTradeButton variant="sell" label={labels[1]} price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.bid.toFixed(d)} disabled={!t.canTrade || (binary && binaryType === 'over_under' && barrier <= 0)} onClick={() => void t.trade("sell", binary ? binaryType : undefined, barrier)} />
-        <BigTradeButton variant="buy" label={labels[0]} price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.ask.toFixed(d)} disabled={!t.canTrade || (binary && binaryType === 'over_under' && barrier <= 0)} onClick={() => void t.trade("buy", binary ? binaryType : undefined, barrier)} />
+        <BigTradeButton variant="sell" label={labels[1]} price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.bid.toFixed(d)} disabled={!t.canTrade || (binary && binaryType === 'over_under' && barrier <= 0)} onClick={() => void t.trade("sell", settlementType, barrier)} />
+        <BigTradeButton variant="buy" label={labels[0]} price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.ask.toFixed(d)} disabled={!t.canTrade || (binary && binaryType === 'over_under' && barrier <= 0)} onClick={() => void t.trade("buy", settlementType, barrier)} />
       </div>
       {t.disabledReason && <TradeGateNotice message={t.disabledReason} fundingRequired={t.insufficientBalance} />}
       <p className="mt-[14px] px-[4px] text-[11px] leading-[16px] text-muted-foreground">Crypto contracts use OKX prices. Other listed markets use platform generated prices. These are platform contracts, not exchange orders.</p>

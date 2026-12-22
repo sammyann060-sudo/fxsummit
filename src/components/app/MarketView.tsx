@@ -13,7 +13,7 @@ import { getInhouseMarketQuote } from "@/lib/real-trading.functions";
 import { getSymbol } from "@/lib/symbols";
 import { InstrumentPicker } from "@/components/app/InstrumentPicker";
 import { fmtPrice } from "@/lib/format";
-import { DURATIONS, STAKE_STEPS, formatDuration, formatMoney, payoutFor, stepValue } from "@/lib/trading";
+import { DURATIONS, STAKE_STEPS, formatDuration, formatMoney, payoutFor, stepValue, type BinaryContractType } from "@/lib/trading";
 import { cn } from "@/lib/utils";
 import { AdminEntry } from "@/components/admin/AdminEntry";
 
@@ -39,10 +39,10 @@ const CHART_TYPES: { k: ChartKind; label: string }[] = [
 const FAV_TYPES: ChartKind[] = ["bars", "candles", "area"];
 const EMOJIS = ["ðŸ˜€", "ðŸ˜Ž", "ðŸš€", "ðŸ”¥", "ðŸ’°", "ðŸ“ˆ", "ðŸ“‰", "âš ï¸", "âœ…", "âŒ", "â­", "ðŸŽ¯"];
 
-export function MarketView({ desktop = false, overlay }: { desktop?: boolean; overlay?: ReactNode }) {
+export function MarketView({ desktop = false, overlay, binary = false }: { desktop?: boolean; overlay?: ReactNode; binary?: boolean }) {
   useTick();
   const { state, accountMode, realTrades, user } = useStore();
-  const [symbol, setSymbol] = useState("BTCUSD");
+  const [symbol, setSymbol] = useState(binary ? "V10" : "BTCUSD");
   const [tf, setTf] = useState(900);
   const [kind, setKind] = useState<ChartKind>("candles");
   const [indicators, setIndicators] = useState<Indicators>({ ma: false, ema: false });
@@ -110,7 +110,7 @@ export function MarketView({ desktop = false, overlay }: { desktop?: boolean; ov
     <div className="flex h-full min-h-0 min-w-0 flex-1">
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-[45px] shrink-0 items-center justify-between px-[8.5px] md:h-[60px] md:px-[20px]">
-        <div className="flex min-w-0 items-center gap-3">{!desktop && <div className="scale-75"><AdminEntry /></div>}<InstrumentPicker symbol={symbol} onChange={setSymbol} /></div>
+        <div className="flex min-w-0 items-center gap-3">{!desktop && <div className="scale-75"><AdminEntry /></div>}<InstrumentPicker symbol={symbol} onChange={setSymbol} binaryOnly={binary} /></div>
         <div className="flex items-center gap-2">
           <span title={quoteStatus === 'error' ? quoteError : undefined} role={accountMode === 'real' && quoteStatus === 'error' ? 'status' : undefined} className={`rounded-full px-2 py-1 text-[10px] font-bold ${accountMode === 'demo' || quoteStatus === 'connected' ? 'bg-success-soft text-success' : quoteStatus === 'error' ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground'}`}>{accountMode === 'demo' ? 'DEMO MARKET' : quoteStatus === 'connected' ? (marketSource === 'okx' ? 'OKX LIVE' : 'LIVE MARKET') : quoteStatus === 'error' ? 'MARKET UNAVAILABLE' : 'CONNECTING'}</span>
         </div>
@@ -282,13 +282,13 @@ export function MarketView({ desktop = false, overlay }: { desktop?: boolean; ov
 
       {!desktop && (
         <>
-          <TradePanel symbol={symbol} marketSource={marketSource} />
+          <TradePanel symbol={symbol} marketSource={marketSource} binary={binary} />
           <div className="h-[7px] shrink-0 bg-muted" />
         </>
       )}
       {overlay}
     </div>
-    {desktop && <ManualTrade symbol={symbol} marketSource={marketSource} />}
+    {desktop && <ManualTrade symbol={symbol} marketSource={marketSource} binary={binary} />}
     </div>
   );
 }
@@ -439,9 +439,9 @@ function useTicket(symbol: string, marketSource: 'okx' | 'inhouse') {
     const n = Number(t);
     if (Number.isFinite(n) && n > 0) setStake(Math.round(n * 100) / 100);
   };
-  const trade = async (direction: "buy" | "sell") => {
+  const trade = async (direction: "buy" | "sell", binaryType?: BinaryContractType, barrier?: number) => {
     if (!real) {
-      const error = placeTrade({ symbol, direction, stake, duration });
+      const error = placeTrade({ symbol, direction, stake, duration, ...(binaryType ? { binaryType, barrier } : {}) });
       if (error) toast.error(error);
       else toast(`${direction.toUpperCase()} ${symbol} Â· ${formatMoney(stake, state.active)} Â· ${formatDuration(duration)} Â· demo market`, { duration: 1800 });
       return;
@@ -450,7 +450,7 @@ function useTicket(symbol: string, marketSource: 'okx' | 'inhouse') {
     if (stake < realSettings.minStake || (realSettings.maxStake > 0 && stake > realSettings.maxStake)) { toast.error(`Minimum stake is ${realSettings.minStake} USDT${realSettings.maxStake > 0 ? `; maximum is ${realSettings.maxStake} USDT` : ''}`); return; }
     if (stake > realSettings.reserveMaxStake) { toast.error(realSettings.reserveMaxStake < realSettings.minStake ? 'Trading is temporarily paused while payout liquidity is replenished' : `Current payout reserve supports stakes up to ${realSettings.reserveMaxStake.toFixed(2)} USDT`); return; }
     if (stake > realBalance) { toast.error('Insufficient available USDT balance'); return; }
-    const error = await submitRealTrade({ symbol, direction, stake, duration, marketSource });
+    const error = await submitRealTrade({ symbol, direction, stake, duration, marketSource, ...(binaryType ? { binaryType, barrier } : {}) });
     if (error) toast.error(error);
     else toast.success(`${direction.toUpperCase()} ${symbol} Â· ${stake} USDT Â· ${formatDuration(duration)} Â· ${marketSource === 'okx' ? 'OKX' : 'in-house'} price`);
   };
@@ -503,11 +503,15 @@ function StakeInput({ t, className }: { t: ReturnType<typeof useTicket>; classNa
   );
 }
 
-function TradePanel({ symbol, marketSource }: { symbol: string; marketSource: 'okx' | 'inhouse' }) {
+function TradePanel({ symbol, marketSource, binary = false }: { symbol: string; marketSource: 'okx' | 'inhouse'; binary?: boolean }) {
   useTick();
   const t = useTicket(symbol, marketSource);
+  const [binaryType, setBinaryType] = useState<BinaryContractType>('up_down');
+  const [barrier, setBarrier] = useState(0);
   const q = getQuote(symbol);
   const d = getSymbol(symbol).decimals;
+  const labels = binary ? binaryType === 'even_odd' ? ['EVEN', 'ODD'] : binaryType === 'over_under' ? ['OVER', 'UNDER'] : ['UP', 'DOWN'] : ['SELL', 'BUY'];
+  useEffect(() => { if (binary && barrier === 0) setBarrier(q.mid); }, [binary, barrier, q.mid]);
 
   return (
     <div className="shrink-0 border-t border-border px-[13px] pb-[8.5px] pt-[8px]">
@@ -517,13 +521,14 @@ function TradePanel({ symbol, marketSource }: { symbol: string; marketSource: 'o
           <StakeInput t={t} className="justify-center text-center" />
         </Stepper>
       </div>
+      {binary && <div className="mt-2 grid grid-cols-3 gap-1.5"><select aria-label="Binary contract type" value={binaryType} onChange={(event) => setBinaryType(event.target.value as BinaryContractType)} className="h-8 rounded-md border border-input bg-background px-2 text-[10px]"><option value="up_down">Up / Down</option><option value="over_under">Over / Under</option><option value="even_odd">Even / Odd</option></select>{binaryType === 'over_under' && <input aria-label="Barrier price" type="number" value={barrier} onChange={(event) => setBarrier(Number(event.target.value))} className="col-span-2 h-8 rounded-md border border-input bg-background px-2 font-mono text-[10px]" />}</div>}
       <div className="mt-[4px] flex h-[18px] items-center justify-between">
         <span className="text-[11.5px] text-muted-foreground">Payout</span>
         <span className="tabular text-[13px] font-bold text-success">{t.real ? `${payoutFor(t.stake).toFixed(2)} USDT` : `$${payoutFor(t.stake).toFixed(2)}`}</span>
       </div>
       <div className="mt-[3.5px] grid grid-cols-2 gap-[9px]">
-        <TradeButton variant="sell" label="SELL" price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.bid.toFixed(d)} disabled={!t.canTrade} onClick={() => void t.trade("sell")} />
-        <TradeButton variant="buy" label="BUY" price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.ask.toFixed(d)} disabled={!t.canTrade} onClick={() => void t.trade("buy")} />
+        <TradeButton variant="sell" label={labels[1]!} price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.bid.toFixed(d)} disabled={!t.canTrade || (binary && binaryType === 'over_under' && barrier <= 0)} onClick={() => void t.trade("sell", binary ? binaryType : undefined, barrier)} />
+        <TradeButton variant="buy" label={labels[0]!} price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.ask.toFixed(d)} disabled={!t.canTrade || (binary && binaryType === 'over_under' && barrier <= 0)} onClick={() => void t.trade("buy", binary ? binaryType : undefined, barrier)} />
       </div>
       {t.disabledReason && <TradeGateNotice message={t.disabledReason} fundingRequired={t.insufficientBalance} compact />}
     </div>
@@ -605,15 +610,20 @@ function BigTradeButton({ variant, label, price, onClick, disabled = false }: { 
   );
 }
 
-function ManualTrade({ symbol, marketSource }: { symbol: string; marketSource: 'okx' | 'inhouse' }) {
+function ManualTrade({ symbol, marketSource, binary = false }: { symbol: string; marketSource: 'okx' | 'inhouse'; binary?: boolean }) {
   useTick();
   const t = useTicket(symbol, marketSource);
+  const [binaryType, setBinaryType] = useState<BinaryContractType>('up_down');
+  const [barrier, setBarrier] = useState(0);
   const q = getQuote(symbol);
   const d = getSymbol(symbol).decimals;
+  const labels = binary ? binaryType === 'even_odd' ? ['EVEN', 'ODD'] : binaryType === 'over_under' ? ['OVER', 'UNDER'] : ['UP', 'DOWN'] : ['SELL', 'BUY'];
+  useEffect(() => { if (binary && barrier === 0) setBarrier(q.mid); }, [binary, barrier, q.mid]);
   return (
     <aside aria-label="Manual trade" className="flex w-[262px] shrink-0 flex-col overflow-y-auto border-l border-border bg-background px-[15px] pt-[11px]">
       <h2 className="text-[17px] font-bold leading-[22px]">Manual trade</h2>
       <div className="mt-[5px] space-y-[13px]">
+        {binary && <div><label className="text-[11px] text-muted-foreground">Contract type<select aria-label="Binary contract type" value={binaryType} onChange={(event) => setBinaryType(event.target.value as BinaryContractType)} className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-xs"><option value="up_down">Up / Down</option><option value="over_under">Over / Under</option><option value="even_odd">Even / Odd</option></select></label>{binaryType === 'over_under' && <input aria-label="Barrier price" type="number" value={barrier} onChange={(event) => setBarrier(Number(event.target.value))} className="mt-2 h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs" />}</div>}
         <TicketCard label="Duration" value={formatDuration(t.duration)} onMinus={t.durationDown} onPlus={t.durationUp} />
         <TicketCard label="Stake" value={<StakeInput t={t} />} onMinus={t.stakeDown} onPlus={t.stakeUp} />
       </div>
@@ -622,8 +632,8 @@ function ManualTrade({ symbol, marketSource }: { symbol: string; marketSource: '
         <span className="tabular text-[15px] font-bold text-success">{t.real ? `${payoutFor(t.stake).toFixed(2)} USDT` : `$${payoutFor(t.stake).toFixed(2)}`}</span>
       </div>
       <div className="mt-[10px] space-y-[12px]">
-        <BigTradeButton variant="sell" price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.bid.toFixed(d)} disabled={!t.canTrade} onClick={() => void t.trade("sell")} />
-        <BigTradeButton variant="buy" price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.ask.toFixed(d)} disabled={!t.canTrade} onClick={() => void t.trade("buy")} />
+        <BigTradeButton variant="sell" label={labels[1]} price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.bid.toFixed(d)} disabled={!t.canTrade || (binary && binaryType === 'over_under' && barrier <= 0)} onClick={() => void t.trade("sell", binary ? binaryType : undefined, barrier)} />
+        <BigTradeButton variant="buy" label={labels[0]} price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.ask.toFixed(d)} disabled={!t.canTrade || (binary && binaryType === 'over_under' && barrier <= 0)} onClick={() => void t.trade("buy", binary ? binaryType : undefined, barrier)} />
       </div>
       {t.disabledReason && <TradeGateNotice message={t.disabledReason} fundingRequired={t.insufficientBalance} />}
       <p className="mt-[14px] px-[4px] text-[11px] leading-[16px] text-muted-foreground">Crypto contracts use OKX prices. Other listed markets use platform generated prices. These are platform contracts, not exchange orders.</p>

@@ -10,17 +10,18 @@ import { fmtPrice } from "@/lib/format";
 import { useTick } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-export function InstrumentPicker({ symbol, onChange, disabled = false, robot = false, compare = false }: {
+export function InstrumentPicker({ symbol, onChange, disabled = false, robot = false, compare = false, binaryOnly = false }: {
   symbol: string;
   onChange: (symbol: string) => void;
   disabled?: boolean;
   robot?: boolean;
   compare?: boolean;
+  binaryOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState("All");
   const [query, setQuery] = useState("");
-  const instruments = SYMBOLS.filter((s) => !s.binaryOnly);
+  const instruments = SYMBOLS.filter((s) => binaryOnly ? s.binaryOnly : !s.binaryOnly);
   useTick();
   return (
     <Popover open={open} onOpenChange={(value) => { setOpen(value); if (!value) setQuery(""); }}>

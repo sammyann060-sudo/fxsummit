@@ -1,6 +1,6 @@
 ALTER TABLE public.site_settings
-  ADD COLUMN minimum_deposit_usdt numeric(20,8) NOT NULL DEFAULT 10 CHECK (minimum_deposit_usdt BETWEEN 10 AND 1000000),
-  ADD COLUMN minimum_withdrawal_usdt numeric(20,8) NOT NULL DEFAULT 1 CHECK (minimum_withdrawal_usdt BETWEEN 0.00000001 AND 1000000);
+  ADD COLUMN IF NOT EXISTS minimum_deposit_usdt numeric(20,8) NOT NULL DEFAULT 10 CHECK (minimum_deposit_usdt BETWEEN 10 AND 1000000),
+  ADD COLUMN IF NOT EXISTS minimum_withdrawal_usdt numeric(20,8) NOT NULL DEFAULT 1 CHECK (minimum_withdrawal_usdt BETWEEN 0.00000001 AND 1000000);
 
 CREATE OR REPLACE FUNCTION public.request_funding_deposit(p_method_id uuid,p_amount numeric,p_reference text DEFAULT '')
 RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
@@ -52,3 +52,5 @@ BEGIN
   VALUES(auth.uid(),m.id,m.name,'withdrawal',m.asset,p_amount,'processing',left(trim(p_destination),180),fee,net) RETURNING id INTO tx_id;
   RETURN tx_id;
 END $$;
+
+NOTIFY pgrst, 'reload schema';

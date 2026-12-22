@@ -44,12 +44,13 @@ const signInSchema = z.object({
 
 const signUpSchema = z.object({
   email: z.string().trim().email("Enter a valid email").max(255),
-  password: z.string().min(6, "Use at least 6 characters").max(72).regex(/^(?=.*[A-Za-z])(?=.*\d).+$/, "Use at least one letter and one number"),
+  password: z.string().min(7, "Use at least 7 characters").max(72),
+  confirmPassword: z.string().min(7, "Confirm your password"),
   username: z.string().trim().min(3, "Username must have at least 3 characters").max(32).regex(/^[A-Za-z0-9_.-]+$/, "Use letters, numbers, dots, dashes or underscores"),
   country: z.enum(["KE", "UG", "TZ", "RW", "NG", "GH", "ZA", "ZM"]),
   mobile: z.string().regex(/^\d{7,14}$/, "Enter a valid mobile number"),
   referral: z.string().max(12),
-});
+}).refine((data) => data.password === data.confirmPassword, { path: ["confirmPassword"], message: "Passwords do not match" });
 
 function Brand() {
   return <Link to="/" className="flex items-center gap-2.5" aria-label="FX SUMMIT home"><span className="grid size-9 place-items-center rounded-xl bg-[#dc2626] text-[#ffffff]"><span className="text-lg font-black">T</span></span><span className="text-[15px] font-extrabold text-white">FX SUMMIT</span></Link>;
@@ -61,6 +62,7 @@ function AuthPage() {
   const [mode, setMode] = useState<"in" | "up">(requestedMode === 'up' ? 'up' : ref ? 'up' : 'in');
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [username, setUsername] = useState("");
   const [country, setCountry] = useState<CountryCode>("KE");
   const [mobile, setMobile] = useState("");
@@ -85,7 +87,7 @@ function AuthPage() {
       return;
     }
 
-    const parsed = signUpSchema.safeParse({ email, password, username, country, mobile, referral: code.trim() });
+    const parsed = signUpSchema.safeParse({ email, password, confirmPassword, username, country, mobile, referral: code.trim() });
     if (!parsed.success) { toast.error(parsed.error.issues[0]?.message ?? "Check your details"); return; }
     setBusy(true);
     const { data, error } = await supabase.auth.signUp({
@@ -136,7 +138,8 @@ function AuthPage() {
               <label className="block"><span className={labelClass}>Mobile <span className="text-[#fca5a5]">*</span></span><span className="flex h-[48px] items-center rounded-xl border border-white/10 bg-[#07150f] focus-within:border-[#dc2626]/70 focus-within:ring-2 focus-within:ring-[#dc2626]/10"><span className="flex h-full items-center gap-2 border-r border-white/10 px-3 text-sm font-semibold text-white"><Phone className="size-4 text-green-100/60"/>{selectedCountry.dial}</span><input className="h-full min-w-0 flex-1 bg-transparent px-3 text-sm text-white outline-none placeholder:text-green-100/45" type="tel" inputMode="numeric" autoComplete="tel-national" required value={mobile} onChange={(event) => setMobile(event.target.value.replace(/\D/g, "").slice(0, 14))} placeholder="712 345 678"/></span></label>
               <label className="block"><span className={labelClass}>Referral code <span className="font-normal text-green-100/60">(optional)</span></span><input className={`${inputClass} font-mono uppercase tracking-wider`} autoComplete="off" maxLength={12} value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="OPTIONAL CODE"/></label>
             </>}
-            <label className="block"><span className={labelClass}>Password</span><span className="relative block"><LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-green-100/60"/><input className={`${inputClass} pl-10 pr-12`} type={showPassword ? "text" : "password"} autoComplete={mode === "in" ? "current-password" : "new-password"} required minLength={mode === "up" ? 6 : 1} maxLength={72} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"/><button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((show) => !show)} className="absolute right-3 top-1/2 -translate-y-1/2 text-green-100/60 hover:text-white">{showPassword ? <EyeOff className="size-4"/> : <Eye className="size-4"/>}</button></span>{mode === "up" && <span className="mt-1.5 block text-[10px] text-green-100/60">Use at least 6 characters with a letter and number.</span>}</label>
+            <label className="block"><span className={labelClass}>Password</span><span className="relative block"><LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-green-100/60"/><input className={`${inputClass} pl-10 pr-12`} type={showPassword ? "text" : "password"} autoComplete={mode === "in" ? "current-password" : "new-password"} required minLength={mode === "up" ? 7 : 1} maxLength={72} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"/><button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((show) => !show)} className="absolute right-3 top-1/2 -translate-y-1/2 text-green-100/60 hover:text-white">{showPassword ? <EyeOff className="size-4"/> : <Eye className="size-4"/>}</button></span>{mode === "up" && <span className="mt-1.5 block text-[10px] text-green-100/60">Use at least 7 characters. Letters, numbers, and symbols are all accepted.</span>}</label>
+            {mode === "up" && <label className="block"><span className={labelClass}>Confirm password</span><span className="relative block"><LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-green-100/60"/><input className={`${inputClass} pl-10`} type="password" autoComplete="new-password" required minLength={7} maxLength={72} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Re-enter your password"/></span></label>}
             <button disabled={busy} className="mt-1 inline-flex h-[49px] w-full items-center justify-center gap-2 rounded-xl bg-[#dc2626] text-sm font-extrabold text-[#ffffff] transition hover:bg-[#b91c1c] disabled:cursor-wait disabled:opacity-60">{busy ? "Please waitâ€¦" : mode === "in" ? "Sign in" : "Create account"}<ArrowRight className="size-4"/></button>
           </form>
 

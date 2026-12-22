@@ -11,6 +11,14 @@ import { hasFreshMarketQuote } from '@/lib/feed';
 export type ChartKind = "bars" | "candles" | "hollow" | "line" | "area" | "baseline";
 export type Indicators = { ma: boolean; ema: boolean };
 
+function anchoredHistory(symbol: string, timeframe: number, count: number): Candle[] {
+  const generated = buildPracticeHistory(symbol, timeframe, count);
+  const anchor = getPrice(symbol);
+  const base = generated[generated.length - 1]?.close ?? anchor;
+  const scale = base > 0 ? anchor / base : 1;
+  return generated.map((bar) => ({ time: bar.time, open: bar.open * scale, high: bar.high * scale, low: bar.low * scale, close: bar.close * scale }));
+}
+
 /** Handle given to the drawing layer and toolbar once the chart is ready. */
 export type ChartApi = {
   chart: IChartApi;
@@ -146,7 +154,8 @@ export function PriceChart({
           else grouped.set(bucket, { ...current, high: Math.max(current.high, high), low: Math.min(current.low, low), close });
         }
         history = [...grouped.values()].slice(-(wide ? 320 : 160));
-      } catch { history = []; }
+        if (marketSource === 'inhouse' && history.length < 20) history = anchoredHistory(symbol, timeframe, wide ? 320 : 160);
+      } catch { history = marketSource === 'inhouse' ? anchoredHistory(symbol, timeframe, wide ? 320 : 160) : []; }
       if (cancelled || !el.current) { chart.remove(); return; }
       if (kind === "area") {
         series = chart.addSeries(lc.AreaSeries, { lineColor: c.line, topColor: c.areaTop, bottomColor: c.areaBottom, lineWidth: 2, priceFormat, priceLineColor: c.up, priceLineStyle: lc.LineStyle.Dotted });
@@ -207,7 +216,7 @@ export function PriceChart({
       onApiRef.current?.({ chart, series, bars: () => bars });
 
       unsub = subscribeFeed(() => {
-        if (!hasFreshMarketQuote(symbol)) return;
+        if (!practice && !hasFreshMarketQuote(symbol)) return;
         const price = getPrice(symbol);
         if (!Number.isFinite(price)) return;
         const now = Math.floor(Date.now() / 1000);

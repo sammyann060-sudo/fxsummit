@@ -34,14 +34,14 @@ export function InstrumentPicker({ symbol, onChange, disabled = false, robot = f
       <PopoverContent align="start" className="w-[390px] max-w-[calc(100vw-24px)] overflow-hidden p-0">
         <Command shouldFilter={false}>
           <CommandInput aria-label="Search instruments" placeholder="Search symbols or names…" value={query} onValueChange={setQuery} />
-          <div className="flex flex-wrap gap-1 border-b border-border p-2" role="group" aria-label="Instrument categories">
+          {binaryOnly ? <div className="border-b border-border px-3 py-2 text-xs font-semibold text-muted-foreground">Binary indices</div> : <div className="flex flex-wrap gap-1 border-b border-border p-2" role="group" aria-label="Instrument categories">
             {["All", ...SYMBOL_CATEGORIES].map((label) => <Button key={label} size="sm" variant={category === label ? "secondary" : "ghost"} className="h-7 px-2 text-xs" aria-pressed={category === label} onClick={() => setCategory(label)}>{label}</Button>)}
-          </div>
+          </div>}
           <CommandList className="max-h-[min(360px,45vh)]">
             <CommandEmpty>No instruments found.</CommandEmpty>
-            {SYMBOL_CATEGORIES.filter((label) => category === "All" || category === label).map((label) => {
-              const matches = instruments.filter((s) => s.category === label && `${s.id} ${s.name}`.toLowerCase().includes(query.trim().toLowerCase()));
-              return matches.length ? <CommandGroup key={label} heading={`${label} · ${matches.length}`}>
+            {(binaryOnly ? ["Binary"] : SYMBOL_CATEGORIES.filter((label) => category === "All" || category === label)).map((label) => {
+              const matches = instruments.filter((s) => (binaryOnly || s.category === label) && `${s.id} ${s.name}`.toLowerCase().includes(query.trim().toLowerCase()));
+              return matches.length ? <CommandGroup key={label} heading={`${binaryOnly ? "Binary" : label} · ${matches.length}`}>
                 {matches.map((s) => {
                   const quote = getQuote(s.id);
                   return <CommandItem key={s.id} value={s.id} onSelect={() => { onChange(s.id); setOpen(false); setQuery(""); }} className="gap-2.5 py-2">

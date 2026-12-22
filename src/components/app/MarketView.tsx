@@ -16,6 +16,7 @@ import { fmtPrice } from "@/lib/format";
 import { DURATIONS, STAKE_STEPS, formatDuration, formatMoney, payoutFor, stepValue, type BinaryContractType } from "@/lib/trading";
 import { cn } from "@/lib/utils";
 import { AdminEntry } from "@/components/admin/AdminEntry";
+import { BinaryDigitStream } from "@/components/app/BinaryDigitStream";
 
 const INTERVALS = [
   { label: "15s", s: 15 },
@@ -57,6 +58,7 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
   const [quoteStatus, setQuoteStatus] = useState<'idle' | 'connecting' | 'connected' | 'error'>('idle');
   const [quoteError, setQuoteError] = useState('');
   const marketSource: 'okx' | 'inhouse' = getSymbol(symbol).category === 'Crypto' ? 'okx' : 'inhouse';
+  const quote = getQuote(symbol);
   const key = `${symbol}:${tf}`;
   const list = drawings[key] ?? [];
   const setDrawings = useCallback((fn: (d: Drawing[]) => Drawing[]) => setDrawingsMap((m) => ({ ...m, [key]: fn(m[key] ?? []) })), [key]);
@@ -237,6 +239,7 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
           <div className="relative min-w-0 flex-1 overflow-hidden rounded-l-[5px] bg-background">
             <ClientOnly fallback={<div className="absolute inset-0 animate-pulse bg-muted" />}>
               <PriceChart desktop={desktop} symbol={symbol} timeframe={tf} kind={kind} theme={state.theme} trades={[...state.trades, ...realTrades]} indicators={indicators} onApi={onApi} practice={accountMode === 'demo'} marketSource={marketSource} />
+              {binary && <BinaryDigitStream symbol={symbol} price={quote.mid} active={accountMode === 'demo' || quoteStatus === 'connected'} practice={accountMode === 'demo'} />}
               <ChartDrawings
                 api={api}
                 tool={tool}

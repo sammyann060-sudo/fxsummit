@@ -43,6 +43,7 @@ export function PriceChart({
   trades,
   indicators,
   onApi,
+  onPriceHistory,
   desktop = false,
   practice = false,
   marketSource = 'okx',
@@ -54,6 +55,7 @@ export function PriceChart({
   trades: Trade[];
   indicators: Indicators;
   onApi?: (api: ChartApi | null) => void;
+  onPriceHistory?: (prices: number[]) => void;
   desktop?: boolean;
   practice?: boolean;
   marketSource?: 'okx' | 'inhouse';
@@ -66,6 +68,8 @@ export function PriceChart({
   tradesRef.current = trades;
   const onApiRef = useRef(onApi);
   onApiRef.current = onApi;
+  const onPriceHistoryRef = useRef(onPriceHistory);
+  onPriceHistoryRef.current = onPriceHistory;
   const colorsRef = useRef({ buy: "", sell: "" });
 
   const syncLines = () => {
@@ -139,9 +143,14 @@ export function PriceChart({
       const priceFormat = { type: "price" as const, precision, minMove: 1 / 10 ** precision };
       let series: ISeriesApi<SeriesType>;
       let history: Candle[];
-      if (practice) history = buildPracticeHistory(symbol, timeframe, wide ? 320 : 160);
+      let priceHistory: number[] = [];
+      if (practice) {
+        history = buildPracticeHistory(symbol, timeframe, wide ? 320 : 160);
+        priceHistory = history.map((bar) => bar.close);
+      }
       else try {
         const rows = await loadMarketHistory({ data: { symbol, limit: 300, timeframe, source: marketSource } });
+        priceHistory = rows.map((row) => 'price' in row ? row.price : row.close);
         const grouped = new Map<number, Candle>();
         for (const row of rows) {
           const bucket = row.time - (row.time % timeframe);
@@ -157,6 +166,7 @@ export function PriceChart({
         if (marketSource === 'inhouse' && history.length < 20) history = anchoredHistory(symbol, timeframe, wide ? 320 : 160);
       } catch { history = marketSource === 'inhouse' ? anchoredHistory(symbol, timeframe, wide ? 320 : 160) : []; }
       if (cancelled || !el.current) { chart.remove(); return; }
+      onPriceHistoryRef.current?.(priceHistory.slice(-100));
       if (kind === "area") {
         series = chart.addSeries(lc.AreaSeries, { lineColor: c.line, topColor: c.areaTop, bottomColor: c.areaBottom, lineWidth: 2, priceFormat, priceLineColor: c.up, priceLineStyle: lc.LineStyle.Dotted });
       } else if (kind === "line") {

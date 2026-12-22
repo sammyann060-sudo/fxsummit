@@ -45,6 +45,11 @@ let accessToken: { value: string; expiresAt: number } | undefined;
 async function darajaJson(response: Response, operation: string) {
   const body = await response.text();
   if (!body.trim()) {
+    if (operation === 'Daraja authentication') {
+      const environment = process.env['DARAJA_ENV']?.trim() || 'unknown';
+      const host = new URL(response.url).host;
+      throw new Error(`Daraja authentication at ${host} returned an empty response (HTTP ${response.status}). DARAJA_ENV is ${environment}; make sure the consumer key and secret are from that same environment and Daraja app.`);
+    }
     const advice = operation === 'M-Pesa STK prompt request'
       ? ' If a prompt reached your phone, check Transactions before trying again.'
       : ' Check the M-Pesa configuration and try again.';

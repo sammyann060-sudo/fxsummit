@@ -1,6 +1,7 @@
 // Shared stake and payout rules used by the live trading interface.
 
 export type Direction = "buy" | "sell";
+export type BinaryContractType = "up_down" | "over_under" | "even_odd";
 export type AccountId = "USD" | "USDT";
 export type TradeStatus = "active" | "won" | "lost" | "draw";
 
@@ -30,6 +31,18 @@ export function settleTrade(
 ): { status: Exclude<TradeStatus, "active">; payout: number } {
   if (close === entry) return { status: "draw", payout: round2(stake) };
   const won = direction === "buy" ? close > entry : close < entry;
+  return won ? { status: "won", payout: payoutFor(stake) } : { status: "lost", payout: 0 };
+}
+
+export function settleBinaryTrade(type: BinaryContractType, direction: Direction, entry: number, close: number, stake: number, barrier = entry): { status: Exclude<TradeStatus, "active">; payout: number } {
+  if (type === "even_odd") {
+    const digit = Math.floor(Math.abs(close)) % 10;
+    const won = direction === "buy" ? digit % 2 === 0 : digit % 2 === 1;
+    return won ? { status: "won", payout: payoutFor(stake) } : { status: "lost", payout: 0 };
+  }
+  const threshold = type === "over_under" ? barrier : entry;
+  if (close === threshold) return { status: "draw", payout: round2(stake) };
+  const won = direction === "buy" ? close > threshold : close < threshold;
   return won ? { status: "won", payout: payoutFor(stake) } : { status: "lost", payout: 0 };
 }
 

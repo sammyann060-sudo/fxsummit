@@ -62,10 +62,10 @@ function Empty({ icon, text, className }: { icon: React.ReactNode; text: string;
   );
 }
 
-function DirTag({ d }: { d: Trade["direction"] }) {
+function DirTag({ d, label }: { d: Trade["direction"]; label?: string }) {
   return (
     <span className={cn("rounded-[5px] px-[6px] py-px text-[10px] font-bold text-trade-foreground", d === "buy" ? "bg-buy" : "bg-sell")}>
-      {d.toUpperCase()}
+      {label ?? d.toUpperCase()}
     </span>
   );
 }
@@ -75,14 +75,16 @@ function ActiveRow({ t }: { t: Trade }) {
   const left = Math.max(0, Math.ceil((t.expiresAt - now) / 1000));
   const pct = Math.min(100, ((now - t.openedAt) / (t.expiresAt - t.openedAt)) * 100);
   const price = !t.real || hasFreshMarketQuote(t.symbol) ? getPrice(t.symbol) : undefined;
-  const winning = price === undefined ? null : t.direction === "buy" ? price > t.entry : price < t.entry;
+  const winning = price === undefined ? null : t.binaryType === 'even_odd'
+    ? Math.floor(Math.abs(price)) % 2 === (t.direction === 'buy' ? 0 : 1)
+    : t.direction === "buy" ? price > (t.binaryType === 'over_under' ? t.barrier ?? t.entry : t.entry) : price < (t.binaryType === 'over_under' ? t.barrier ?? t.entry : t.entry);
   return (
     <div className="rounded-[14px] border border-border px-[13px] py-[11px]">
       <div className="flex items-center gap-[10px]">
         <SymbolIcon symbol={t.symbol} className="size-[29px] text-[10px]" />
         <div className="flex-1">
           <div className="flex items-center gap-[6px] text-[13.5px] font-bold">
-            {t.symbol} <DirTag d={t.direction} />
+            {t.symbol} <DirTag d={t.direction} label={t.binaryType === 'even_odd' ? t.direction === 'buy' ? 'EVEN' : 'ODD' : t.binaryType === 'over_under' ? t.direction === 'buy' ? 'OVER' : 'UNDER' : t.binaryType ? t.direction === 'buy' ? 'UP' : 'DOWN' : undefined} />
             <span className="text-[10px] font-medium text-muted-foreground">{t.real ? getSymbol(t.symbol).category === 'Crypto' ? 'Live · OKX prices' : 'Live · Platform prices' : 'Demo'}</span>
             {t.byRobot && <span className="text-[10.5px] font-normal text-muted-foreground">Robot</span>}
           </div>
@@ -111,7 +113,7 @@ function HistoryRow({ t }: { t: Trade }) {
       <SymbolIcon symbol={t.symbol} className="size-[29px] text-[10px]" />
       <div className="flex-1">
         <div className="flex items-center gap-[6px] text-[13.5px] font-bold">
-          {t.symbol} <DirTag d={t.direction} />
+          {t.symbol} <DirTag d={t.direction} label={t.binaryType === 'even_odd' ? t.direction === 'buy' ? 'EVEN' : 'ODD' : t.binaryType === 'over_under' ? t.direction === 'buy' ? 'OVER' : 'UNDER' : t.binaryType ? t.direction === 'buy' ? 'UP' : 'DOWN' : undefined} />
           <span className="text-[10px] font-medium text-muted-foreground">{t.real ? getSymbol(t.symbol).category === 'Crypto' ? 'Live · OKX prices' : 'Live · Platform prices' : 'Demo'}</span>
         </div>
         <div className="tabular text-[11.5px] text-muted-foreground">

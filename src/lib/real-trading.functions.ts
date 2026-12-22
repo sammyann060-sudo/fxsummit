@@ -16,6 +16,7 @@ function serviceDatabase() {
 const tradeInput = z.object({
   requestId: z.string().uuid(), symbol: z.string().max(16), direction: z.enum(['buy', 'sell']),
   stake: z.number().positive(), duration: z.number().int(), byRobot: z.boolean().optional().default(false), marketSource: z.enum(['okx', 'inhouse']).optional().default('okx'),
+  binaryType: z.enum(['up_down', 'over_under', 'even_odd']).optional(), barrier: z.number().positive().optional(),
 });
 
 function marketSpec(symbol: string) {
@@ -142,6 +143,10 @@ export const placeRealTrade = createServerFn({ method: 'POST' }).middleware([req
     p_entry_price_ts: quote.timestamp, p_request_id: data.requestId, p_by_robot: data.byRobot,
   });
   if (error || !tradeId) throw new Error(error?.message || 'Could not open the real trade');
+  if (data.binaryType) {
+    const { error: binaryError } = await db.from('real_trades').update({ contract_type: data.binaryType, barrier: data.binaryType === 'over_under' ? data.barrier ?? entryPrice : null }).eq('id', tradeId).eq('user_id', context.userId);
+    if (binaryError) throw new Error('Trade opened but its binary contract could not be saved');
+  }
   const { error: sourceError } = await db.from('real_trades').update({ market_source: data.marketSource }).eq('id', tradeId).eq('user_id', context.userId);
   if (sourceError) throw new Error('Trade opened but its market source could not be saved');
   const { data: trade, error: tradeError } = await db.from('real_trades').select('*').eq('id', tradeId).eq('user_id', context.userId).single();

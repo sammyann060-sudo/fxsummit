@@ -168,17 +168,7 @@ function RootFrame() {
         {pathname === "/admin" ? <Outlet /> : desktop ? (
           <div className="flex h-dvh w-full overflow-hidden bg-background">
             <SideRail pathname={pathname} />
-            {/* The chart stays on screen; other sections open as a panel over its left side. */}
-            <MarketView
-              desktop
-              overlay={
-                pathname !== "/" && (
-                  <aside className="absolute inset-y-0 left-0 z-30 flex w-[400px] max-w-full flex-col overflow-y-auto border-r border-border bg-background">
-                    <Outlet />
-                  </aside>
-                )
-              }
-            />
+            <main className="min-w-0 flex-1 overflow-y-auto">{pathname === "/" ? <MarketView desktop /> : <Outlet />}</main>
           </div>
         ) : (
           <div className="mx-auto flex h-dvh max-w-md flex-col bg-background shadow-xl">

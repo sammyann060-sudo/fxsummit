@@ -20,7 +20,7 @@ export function InstrumentPicker({ symbol, onChange, disabled = false, robot = f
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState("All");
   const [query, setQuery] = useState("");
-  const instruments = SYMBOLS;
+  const instruments = SYMBOLS.filter((s) => !s.binaryOnly);
   useTick();
   return (
     <Popover open={open} onOpenChange={(value) => { setOpen(value); if (!value) setQuery(""); }}>

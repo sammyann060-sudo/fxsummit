@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { NavAccountIcon, NavMarketIcon, NavRobotIcon, NavSupportIcon, TradesIcon } from "./icons";
+import { NavAccountIcon, NavBinaryIcon, NavMarketIcon, NavRobotIcon, NavSupportIcon, TradesIcon } from "./icons";
 
 export const navItems = [
-  { to: "/", label: "Market", icon: NavMarketIcon },
+  { to: "/", label: "Markets", icon: NavMarketIcon },
+  { to: "/binary", label: "Binary", icon: NavBinaryIcon },
   { to: "/robot", label: "Robot", icon: NavRobotIcon },
   { to: "/trades", label: "Trades", icon: TradesIcon },
   { to: "/support", label: "Support", icon: NavSupportIcon },
@@ -18,7 +19,7 @@ export function isNavActive(to: string, pathname: string) {
 
 export function BottomNav({ pathname }: { pathname: string }) {
   return (
-    <nav className="grid h-[51px] shrink-0 grid-cols-5 border-t border-border bg-nav pb-[env(safe-area-inset-bottom)]">
+    <nav className="grid h-[51px] shrink-0 grid-cols-6 border-t border-border bg-nav pb-[env(safe-area-inset-bottom)]">
       {navItems.map(({ to, label, icon: Icon }) => {
         const active = isNavActive(to, pathname);
         return (

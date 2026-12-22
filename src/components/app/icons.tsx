@@ -87,6 +87,10 @@ export function NavMarketIcon({ className }: IconProps) {
   );
 }
 
+export function NavBinaryIcon({ className }: IconProps) {
+  return <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 3h14v18H5z"/><path d="M9 8h.01M15 8h.01M9 16h.01M15 16h.01M12 12h.01"/></svg>;
+}
+
 export function NavRobotIcon({ className }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" aria-hidden>

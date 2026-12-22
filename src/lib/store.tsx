@@ -9,11 +9,13 @@ import {
   payoutFor,
   round2,
   settleTrade,
+  settleBinaryTrade,
   STARTING_BALANCE,
   validateStake,
   type AccountId,
   type Direction,
   type TradeStatus,
+  type BinaryContractType,
 } from "./trading";
 import { DEFAULT_SETTINGS, actionAllowed, type SiteSettings } from "./admin-rules";
 import { getInhouseMarketQuote, placeRealTrade, settleDueRealTrades } from "./real-trading.functions";
@@ -35,6 +37,8 @@ export type Trade = {
   byRobot?: boolean;
   forcedWin?: boolean;
   real?: boolean;
+  binaryType?: BinaryContractType;
+  barrier?: number;
 };
 
 export type RobotConfig = {
@@ -95,9 +99,9 @@ type Ctx = {
   realBalance: number;
   realTrades: Trade[];
   realSettings: { enabled: boolean; minStake: number; maxStake: number; reserveMaxStake: number };
-  placeTrade: (trade: { symbol: string; direction: Direction; stake: number; duration: number; byRobot?: boolean }) => string | null;
+  placeTrade: (trade: { symbol: string; direction: Direction; stake: number; duration: number; byRobot?: boolean; binaryType?: BinaryContractType; barrier?: number }) => string | null;
   setAccountMode: (mode: 'demo' | 'real') => void;
-  submitRealTrade: (trade: { symbol: string; direction: Direction; stake: number; duration: number; byRobot?: boolean; marketSource?: 'okx' | 'inhouse' }) => Promise<string | null>;
+  submitRealTrade: (trade: { symbol: string; direction: Direction; stake: number; duration: number; byRobot?: boolean; marketSource?: 'okx' | 'inhouse'; binaryType?: BinaryContractType; barrier?: number }) => Promise<string | null>;
   setTheme: (t: "light" | "dark") => void;
   setName: (n: string) => void;
   setProfilePhone: (phone: string) => void;
@@ -181,13 +185,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setState(next);
   }, []);
 
-  const submitRealTrade = useCallback(async (trade: { symbol: string; direction: Direction; stake: number; duration: number; byRobot?: boolean; marketSource?: 'okx' | 'inhouse' }) => {
+  const submitRealTrade = useCallback(async (trade: { symbol: string; direction: Direction; stake: number; duration: number; byRobot?: boolean; marketSource?: 'okx' | 'inhouse'; binaryType?: BinaryContractType; barrier?: number }) => {
     if (!user) return 'Sign in to use a live account';
     try {
       const result = await openReal({ data: { ...trade, requestId: crypto.randomUUID() } });
       setRealBalance(result.balance);
       const row = result.trade;
-      const mapped: Trade = { id: row.id, symbol: row.symbol, direction: row.direction as Direction, stake: Number(row.stake), entry: Number(row.entry_price), account: 'USDT', openedAt: Date.parse(row.created_at), expiresAt: Date.parse(row.expires_at), duration: row.duration_seconds, status: 'active', real: true, byRobot: row.by_robot };
+      const mapped: Trade = { id: row.id, symbol: row.symbol, direction: row.direction as Direction, stake: Number(row.stake), entry: Number(row.entry_price), account: 'USDT', openedAt: Date.parse(row.created_at), expiresAt: Date.parse(row.expires_at), duration: row.duration_seconds, status: 'active', real: true, byRobot: row.by_robot, ...(trade.binaryType ? { binaryType: trade.binaryType, barrier: trade.barrier } : {}) };
       setRealTrades((current) => [mapped, ...current.filter((item) => item.id !== mapped.id)].slice(0, 100));
       return null;
     } catch (error) { return error instanceof Error ? error.message : 'Could not open live trade'; }
@@ -195,7 +199,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const submitRealTradeRef = useRef(submitRealTrade);
   submitRealTradeRef.current = submitRealTrade;
 
-  const placeTrade: Ctx['placeTrade'] = useCallback(({ symbol, direction, stake, duration, byRobot }) => {
+  const placeTrade: Ctx['placeTrade'] = useCallback(({ symbol, direction, stake, duration, byRobot, binaryType, barrier }) => {
     if (!actionAllowed(settingsRef.current, byRobot ? 'robot' : 'trade')) return 'Demo trading is currently paused by the administrator';
     const current = ref.current;
     const error = validateStake(stake, current.balances[current.active]);
@@ -204,6 +208,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const trade: Trade = {
       id: uid(12), symbol, direction, stake, entry: getPracticePrice(symbol), account: current.active,
       openedAt: now, expiresAt: now + duration * 1000, duration, status: 'active',
+      ...(binaryType ? { binaryType, barrier } : {}),
       forcedWin: Math.random() * 100 < (isAgentRef.current ? settingsRef.current.agent_demo_win_rate_percent : settingsRef.current.user_demo_win_rate_percent),
       ...(byRobot ? { byRobot: true } : {}),
     };
@@ -261,7 +266,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setRealSettings(result.settings);
           if (!result.settings.enabled && ref.current.robot.running) commit({ ...ref.current, robot: { ...ref.current.robot, running: false } });
         }
-        setRealTrades(result.trades.map((row) => ({ id: row.id, symbol: row.symbol, direction: row.direction as Direction, stake: Number(row.stake), entry: Number(row.entry_price), ...(row.close_price === null ? {} : { close: Number(row.close_price) }), payout: Number(row.payout), account: 'USDT' as const, openedAt: Date.parse(row.created_at), expiresAt: Date.parse(row.expires_at), duration: row.duration_seconds, status: row.status === 'open' ? 'active' : row.status as TradeStatus, real: true, byRobot: row.by_robot })));
+        setRealTrades(result.trades.map((row) => ({ id: row.id, symbol: row.symbol, direction: row.direction as Direction, stake: Number(row.stake), entry: Number(row.entry_price), ...(row.close_price === null ? {} : { close: Number(row.close_price) }), payout: Number(row.payout), account: 'USDT' as const, openedAt: Date.parse(row.created_at), expiresAt: Date.parse(row.expires_at), duration: row.duration_seconds, status: row.status === 'open' ? 'active' : row.status as TradeStatus, real: true, byRobot: row.by_robot, ...(row.contract_type === 'up_down' ? {} : { binaryType: row.contract_type as BinaryContractType }), ...(row.barrier ? { barrier: Number(row.barrier) } : {}) })));
       } catch (error) {
         if (!active) return;
         console.error('Refreshing real trading wallet failed', error);
@@ -301,7 +306,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const trades = cur.trades.map((trade) => {
           if (trade.status !== 'active' || trade.expiresAt > now) return trade;
           const close = getPracticePrice(trade.symbol);
-          const marketResult = settleTrade(trade.direction, trade.entry, close, trade.stake);
+          const marketResult = trade.binaryType ? settleBinaryTrade(trade.binaryType, trade.direction, trade.entry, close, trade.stake, trade.barrier) : settleTrade(trade.direction, trade.entry, close, trade.stake);
           const result = trade.forcedWin === undefined ? marketResult : trade.forcedWin ? { status: 'won' as const, payout: payoutFor(trade.stake) } : { status: 'lost' as const, payout: 0 };
           balances[trade.account] = round2(balances[trade.account] + result.payout);
           return { ...trade, close, payout: result.payout, status: result.status };

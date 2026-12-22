@@ -1,4 +1,4 @@
-export const SYMBOL_CATEGORIES = ["Forex", "Metals", "Energy", "Commodities", "Indices", "Stocks", "Crypto", "Binary"] as const;
+export const SYMBOL_CATEGORIES = ["Forex", "Metals", "Energy", "Commodities", "Indices", "Stocks", "Crypto"] as const;
 export type SymbolCategory = (typeof SYMBOL_CATEGORIES)[number];
 
 export type SymbolInfo = {
@@ -12,13 +12,14 @@ export type SymbolInfo = {
   vol: number;
   icon: "gold" | "fx" | "btc";
   short: string;
+  binaryOnly?: boolean;
 };
 
 export const SYMBOLS: SymbolInfo[] = [
-  { category: "Binary", id: "V10", name: "Volatility 10 Index · Binary", base: 10000, decimals: 2, spread: 0, vol: 0.00008, icon: "fx", short: "V10" },
-  { category: "Binary", id: "V25", name: "Volatility 25 Index · Binary", base: 25000, decimals: 2, spread: 0, vol: 0.00012, icon: "fx", short: "V25" },
-  { category: "Binary", id: "V50", name: "Volatility 50 Index · Binary", base: 50000, decimals: 2, spread: 0, vol: 0.00018, icon: "fx", short: "V50" },
-  { category: "Binary", id: "V100", name: "Volatility 100 Index · Binary", base: 100000, decimals: 2, spread: 0, vol: 0.00025, icon: "fx", short: "V100" },
+  { category: "Indices", id: "V10", name: "Volatility 10 Index", base: 10000, decimals: 2, spread: 0, vol: 0.00008, icon: "fx", short: "V10", binaryOnly: true },
+  { category: "Indices", id: "V25", name: "Volatility 25 Index", base: 25000, decimals: 2, spread: 0, vol: 0.00012, icon: "fx", short: "V25", binaryOnly: true },
+  { category: "Indices", id: "V50", name: "Volatility 50 Index", base: 50000, decimals: 2, spread: 0, vol: 0.00018, icon: "fx", short: "V50", binaryOnly: true },
+  { category: "Indices", id: "V100", name: "Volatility 100 Index", base: 100000, decimals: 2, spread: 0, vol: 0.00025, icon: "fx", short: "V100", binaryOnly: true },
   { category: "Metals", id: "XAUUSD", name: "Gold Spot / U.S. Dollar", base: 3864.3, decimals: 2, spread: 0.07, vol: 0.00012, icon: "gold", short: "Au" },
   { category: "Forex", id: "EURUSD", name: "Euro / U.S. Dollar", base: 1.14854, decimals: 5, spread: 0.0001, vol: 0.00005, icon: "fx", short: "€$" },
   { category: "Forex", id: "GBPUSD", name: "British Pound / U.S. Dollar", base: 1.3152, decimals: 5, spread: 0.00012, vol: 0.00006, icon: "fx", short: "£$" },

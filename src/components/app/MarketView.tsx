@@ -506,7 +506,6 @@ function StakeInput({ t, className }: { t: ReturnType<typeof useTicket>; classNa
 function TradePanel({ symbol, marketSource }: { symbol: string; marketSource: 'okx' | 'inhouse' }) {
   useTick();
   const t = useTicket(symbol, marketSource);
-  const binaryMarket = getSymbol(symbol).category === 'Binary';
   const q = getQuote(symbol);
   const d = getSymbol(symbol).decimals;
 
@@ -523,8 +522,8 @@ function TradePanel({ symbol, marketSource }: { symbol: string; marketSource: 'o
         <span className="tabular text-[13px] font-bold text-success">{t.real ? `${payoutFor(t.stake).toFixed(2)} USDT` : `$${payoutFor(t.stake).toFixed(2)}`}</span>
       </div>
       <div className="mt-[3.5px] grid grid-cols-2 gap-[9px]">
-        <TradeButton variant="sell" label={binaryMarket ? "DOWN" : "SELL"} price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.bid.toFixed(d)} disabled={!t.canTrade} onClick={() => void t.trade("sell")} />
-        <TradeButton variant="buy" label={binaryMarket ? "UP" : "BUY"} price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.ask.toFixed(d)} disabled={!t.canTrade} onClick={() => void t.trade("buy")} />
+        <TradeButton variant="sell" label="SELL" price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.bid.toFixed(d)} disabled={!t.canTrade} onClick={() => void t.trade("sell")} />
+        <TradeButton variant="buy" label="BUY" price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.ask.toFixed(d)} disabled={!t.canTrade} onClick={() => void t.trade("buy")} />
       </div>
       {t.disabledReason && <TradeGateNotice message={t.disabledReason} fundingRequired={t.insufficientBalance} compact />}
     </div>
@@ -609,7 +608,6 @@ function BigTradeButton({ variant, label, price, onClick, disabled = false }: { 
 function ManualTrade({ symbol, marketSource }: { symbol: string; marketSource: 'okx' | 'inhouse' }) {
   useTick();
   const t = useTicket(symbol, marketSource);
-  const binaryMarket = getSymbol(symbol).category === 'Binary';
   const q = getQuote(symbol);
   const d = getSymbol(symbol).decimals;
   return (
@@ -624,11 +622,11 @@ function ManualTrade({ symbol, marketSource }: { symbol: string; marketSource: '
         <span className="tabular text-[15px] font-bold text-success">{t.real ? `${payoutFor(t.stake).toFixed(2)} USDT` : `$${payoutFor(t.stake).toFixed(2)}`}</span>
       </div>
       <div className="mt-[10px] space-y-[12px]">
-        <BigTradeButton variant="sell" label={binaryMarket ? "DOWN" : "SELL"} price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.bid.toFixed(d)} disabled={!t.canTrade} onClick={() => void t.trade("sell")} />
-        <BigTradeButton variant="buy" label={binaryMarket ? "UP" : "BUY"} price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.ask.toFixed(d)} disabled={!t.canTrade} onClick={() => void t.trade("buy")} />
+        <BigTradeButton variant="sell" price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.bid.toFixed(d)} disabled={!t.canTrade} onClick={() => void t.trade("sell")} />
+        <BigTradeButton variant="buy" price={t.real && !hasFreshMarketQuote(symbol) ? "?" : q.ask.toFixed(d)} disabled={!t.canTrade} onClick={() => void t.trade("buy")} />
       </div>
       {t.disabledReason && <TradeGateNotice message={t.disabledReason} fundingRequired={t.insufficientBalance} />}
-      <p className="mt-[14px] px-[4px] text-[11px] leading-[16px] text-muted-foreground">Crypto contracts use OKX prices. Other markets, including Binary indices, use platform generated prices. These are platform contracts, not exchange orders.</p>
+      <p className="mt-[14px] px-[4px] text-[11px] leading-[16px] text-muted-foreground">Crypto contracts use OKX prices. Other listed markets use platform generated prices. These are platform contracts, not exchange orders.</p>
     </aside>
   );
 }

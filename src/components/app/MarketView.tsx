@@ -239,7 +239,7 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
           <div className="relative min-w-0 flex-1 overflow-hidden rounded-l-[5px] bg-background">
             <ClientOnly fallback={<div className="absolute inset-0 animate-pulse bg-muted" />}>
               <PriceChart desktop={desktop} symbol={symbol} timeframe={tf} kind={kind} theme={state.theme} trades={[...state.trades, ...realTrades]} indicators={indicators} onApi={onApi} practice={accountMode === 'demo'} marketSource={marketSource} />
-              {binary && <BinaryDigitStream symbol={symbol} price={quote.mid} active={accountMode === 'demo' || quoteStatus === 'connected'} practice={accountMode === 'demo'} />}
+              {binary && <BinaryDigitStream symbol={symbol} price={quote.mid} active={accountMode === 'demo' || quoteStatus === 'connected'} practice={accountMode === 'demo'} desktop={desktop} />}
               <ChartDrawings
                 api={api}
                 tool={tool}

@@ -17,11 +17,13 @@ export function BinaryDigitStream({
   price,
   active,
   practice,
+  desktop,
 }: {
   symbol: string;
   price: number;
   active: boolean;
   practice: boolean;
+  desktop: boolean;
 }) {
   const previous = useRef<number | null>(null);
   const currentSymbol = useRef(symbol);
@@ -58,7 +60,10 @@ export function BinaryDigitStream({
   return (
     <section
       aria-label={`Binary tick digits. Current last digit ${digit}. ${directionLabel.toLowerCase()} tick.`}
-      className="pointer-events-none absolute bottom-2 left-2 z-20 w-[min(340px,calc(100%-16px))] select-none rounded-xl border border-border/80 bg-background/90 p-2.5 shadow-lg backdrop-blur-md sm:bottom-3 sm:left-3 sm:p-3"
+      className={cn(
+        'pointer-events-none absolute bottom-2 left-2 z-20 select-none rounded-xl border border-border/80 bg-background/90 shadow-lg backdrop-blur-md sm:bottom-3 sm:left-3',
+        desktop ? 'w-[min(470px,calc(100%-24px))] p-4' : 'w-[min(340px,calc(100%-16px))] p-2.5 sm:p-3',
+      )}
     >
       <header className="mb-2 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
@@ -73,7 +78,7 @@ export function BinaryDigitStream({
         </span>
       </header>
 
-      <div className="flex items-center justify-between gap-1" aria-label="Digits zero through nine">
+      <div className={cn('flex items-center justify-between', desktop ? 'gap-2 px-1 pt-1' : 'gap-1')} aria-label="Digits zero through nine">
         {Array.from({ length: 10 }, (_, value) => {
           const selected = active && value === digit;
           return (
@@ -81,33 +86,48 @@ export function BinaryDigitStream({
               key={value}
               aria-current={selected ? 'true' : undefined}
               className={cn(
-                'grid size-[22px] shrink-0 place-items-center rounded-full border font-mono text-[10px] font-semibold transition-all duration-200 sm:size-[25px] sm:text-[11px]',
+                'relative grid shrink-0 place-items-center rounded-full border font-mono font-semibold transition-all duration-200',
+                desktop ? 'size-8 text-sm' : 'size-[22px] text-[10px] sm:size-[25px] sm:text-[11px]',
                 selected
                   ? cn('binary-digit-pop scale-110 border-transparent shadow-sm ring-2 ring-offset-1 ring-offset-background', direction === 'up' ? 'bg-success text-success-foreground ring-success/60' : direction === 'down' ? 'bg-destructive text-destructive-foreground ring-destructive/60' : 'bg-sky-600 text-white ring-sky-500/60')
                   : 'border-border bg-muted/50 text-muted-foreground',
               )}
             >
+              {selected && <span className="absolute -top-[9px] left-1/2 size-1.5 -translate-x-1/2 rounded-full bg-current shadow-[0_0_0_2px_var(--background)]" />}
               {value}
             </span>
           );
         })}
       </div>
 
-      <footer className="mt-2 flex items-center gap-2 border-t border-border/70 pt-2">
-        <span className="shrink-0 text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">Recent</span>
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-1 overflow-hidden" aria-label="Recent tick digits">
+      <footer className={cn('mt-3 border-t border-border/70', desktop ? 'pt-3' : 'mt-2 pt-2')}>
+        <div className={cn('flex gap-2', desktop ? 'items-center justify-between' : 'flex-col items-stretch')}>
+          <div className="flex items-center gap-3 sm:gap-4" aria-label="Tick direction colors">
+            <span className="inline-flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-muted-foreground sm:text-[10px]">
+              <span className="size-2.5 rounded-full bg-success ring-2 ring-success/15" /> Bullish
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-muted-foreground sm:text-[10px]">
+              <span className="size-2.5 rounded-full bg-destructive ring-2 ring-destructive/15" /> Bearish
+            </span>
+          </div>
+          <div className={cn('flex min-w-0 items-center gap-1.5', !desktop && 'justify-between')} aria-label="Recent tick digits">
+            <span className="shrink-0 text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">Recent</span>
+            <div className="flex min-w-0 items-center justify-end gap-1 overflow-hidden">
           {ticks.length ? ticks.map((tick, index) => (
             <span
               key={tick.id}
               className={cn(
-                'grid size-[18px] shrink-0 place-items-center rounded-full border font-mono text-[9px] font-bold sm:size-5 sm:text-[10px]',
+                'grid shrink-0 place-items-center rounded-full border font-mono font-bold',
+                desktop ? 'size-6 text-[11px]' : 'size-[18px] text-[9px] sm:size-5 sm:text-[10px]',
                 directionStyles[tick.direction],
                 index === ticks.length - 1 && 'binary-digit-pop',
               )}
             >
               {tick.digit}
             </span>
-          )) : <span className="text-[10px] text-muted-foreground">Waiting for the next quote</span>}
+            )) : <span className="text-[10px] text-muted-foreground">Waiting</span>}
+            </div>
+          </div>
         </div>
       </footer>
     </section>

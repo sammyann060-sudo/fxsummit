@@ -39,14 +39,36 @@ function callbackUrl(name: string) {
 }
 
 let accessToken: { value: string; expiresAt: number } | undefined;
+
+async function darajaJson(response: Response, operation: string) {
+  const body = await response.text();
+  if (!body.trim()) {
+    const advice = operation === 'M-Pesa STK prompt request'
+      ? ' If a prompt reached your phone, check Transactions before trying again.'
+      : ' Check the M-Pesa configuration and try again.';
+    throw new Error(`${operation} returned an empty response (HTTP ${response.status}).${advice}`);
+  }
+  let data: Record<string, unknown>;
+  try {
+    data = JSON.parse(body) as Record<string, unknown>;
+  } catch {
+    const advice = operation === 'M-Pesa STK prompt request' ? ' Check M-Pesa Transactions before retrying.' : '';
+    throw new Error(`${operation} returned an invalid response (HTTP ${response.status}).${advice}`);
+  }
+  if (!response.ok) {
+    throw new Error(typeof data['errorMessage'] === 'string' ? data['errorMessage'] : `${operation} failed (HTTP ${response.status})`);
+  }
+  return data;
+}
+
 async function token() {
   if (accessToken && accessToken.expiresAt > Date.now() + 30_000) return accessToken.value;
   const credentials = Buffer.from(`${required('DARAJA_CONSUMER_KEY')}:${required('DARAJA_CONSUMER_SECRET')}`).toString('base64');
   const response = await fetch(`${darajaBase()}/oauth/v1/generate?grant_type=client_credentials`, {
     headers: { Authorization: `Basic ${credentials}` },
   });
-  const data = await response.json() as { access_token?: string; expires_in?: string | number };
-  if (!response.ok || !data.access_token) throw new Error('Daraja authentication failed');
+  const data = await darajaJson(response, 'Daraja authentication') as { access_token?: string; expires_in?: string | number };
+  if (!data.access_token) throw new Error('Daraja authentication response did not include an access token');
   accessToken = { value: data.access_token, expiresAt: Date.now() + Number(data.expires_in ?? 3599) * 1000 };
   return accessToken.value;
 }
@@ -57,8 +79,7 @@ async function darajaPost(path: string, payload: Record<string, unknown>, bearer
     headers: { Authorization: `Bearer ${bearerToken ?? await token()}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await response.json() as Record<string, unknown>;
-  if (!response.ok) throw new Error(typeof data['errorMessage'] === 'string' ? data['errorMessage'] : 'Daraja request failed; transaction status may need reconciliation');
+  const data = await darajaJson(response, path.includes('/stkpush/') ? 'M-Pesa STK prompt request' : 'M-Pesa payout request');
   if (data['ResponseCode'] !== undefined && String(data['ResponseCode']) !== '0') {
     throw new DarajaRejectedError(typeof data['ResponseDescription'] === 'string' ? data['ResponseDescription'] : 'Daraja rejected the transaction');
   }

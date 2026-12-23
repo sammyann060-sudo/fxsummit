@@ -18,10 +18,10 @@ function serviceDatabase() {
 const tradeInput = z.object({
   requestId: z.string().uuid(), symbol: z.string().max(16), direction: z.enum(['buy', 'sell']),
   stake: z.number().positive(), duration: z.number().int(), byRobot: z.boolean().optional().default(false), marketSource: z.enum(['okx', 'inhouse']).optional().default('okx'),
-  binaryType: z.enum(['up_down', 'over_under', 'even_odd']).optional(), barrier: z.number().int().min(0).max(9).optional(), payoutMultiplier: z.number().min(1).max(1000).optional(), binaryDurationUnit: z.enum(['m','t']).optional(), binaryDurationValue: z.number().int().min(1).max(1000).optional(),
+  binaryType: z.enum(['up_down', 'over_under', 'even_odd', 'matches_differs']).optional(), barrier: z.number().int().min(0).max(9).optional(), payoutMultiplier: z.number().min(1).max(1000).optional(), binaryDurationUnit: z.enum(['m','t']).optional(), binaryDurationValue: z.number().int().min(1).max(1000).optional(),
 });
 
-export const openMarketPosition = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth]).inputValidator((value: unknown) => z.object({ symbol: z.string().max(16), direction: z.enum(['buy','sell']), lots: z.number().min(0.01).max(100).refine((n) => Math.round(n*100)===n*100), real: z.boolean() }).parse(value)).handler(async ({ data, context }) => {
+export const openMarketPosition = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth]).inputValidator((value: unknown) => z.object({ symbol: z.string().max(16), direction: z.enum(['buy','sell']), lots: z.number().min(0.01).max(100).refine((n) => Math.round(n*100)===n*100), real: z.boolean(), byRobot: z.boolean().optional().default(false) }).parse(value)).handler(async ({ data, context }) => {
   const { data: settings, error: settingsError } = await context.supabase.from('site_settings').select('trading_enabled,real_trading_enabled').eq('id', true).maybeSingle();
   if (settingsError || !settings?.trading_enabled) throw new Error('Trading is currently paused by the administrator');
   if (data.real && !settings.real_trading_enabled) throw new Error('Live trading is currently paused by the administrator');
@@ -30,7 +30,7 @@ export const openMarketPosition = createServerFn({ method: 'POST' }).middleware(
   const quote = await marketQuote(db, data.symbol, source);
   if (source === 'okx' && Date.now() - quote.timestamp > 5000) throw new Error('Market price is stale. Wait for a fresh quote.');
   const entry = data.direction === 'buy' ? quote.ask : quote.bid;
-  const { data: positionId, error } = await context.supabase.rpc('open_market_position', { p_user_id: context.userId, p_symbol: data.symbol, p_direction: data.direction, p_lots: data.lots, p_contract_units: contractUnits(data.symbol), p_leverage: marketLeverage(data.symbol), p_price: entry });
+  const { data: positionId, error } = await context.supabase.rpc('open_market_position', { p_user_id: context.userId, p_symbol: data.symbol, p_direction: data.direction, p_lots: data.lots, p_contract_units: contractUnits(data.symbol), p_leverage: marketLeverage(data.symbol), p_price: entry, p_by_robot: data.byRobot });
   if (error || !positionId) throw new Error(error?.message || 'Could not open the lot position');
   const { data: position, error: readError } = await context.supabase.from('market_positions').select('*').eq('id', positionId).single();
   if (readError || !position) throw new Error('Position opened but could not be loaded');
@@ -166,7 +166,7 @@ export const getRealTradingData = createServerFn({ method: 'GET' }).middleware([
 
 export const placeRealTrade = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth]).inputValidator((value: unknown) => tradeInput.parse(value)).handler(async ({ data, context }) => {
   if (![5, 10, 15, 30, 60, 120, 300].includes(data.duration)) throw new Error('Choose a supported trade duration');
-  if (data.binaryType === 'over_under' && data.barrier === undefined) throw new Error('Choose the digit for your Over/Under contract');
+  if (data.binaryType && data.binaryType !== 'up_down' && data.barrier === undefined) throw new Error('Choose the digit for this contract');
   if (data.binaryType && (data.payoutMultiplier === undefined || data.binaryDurationUnit === undefined || data.binaryDurationValue === undefined)) throw new Error('A current Deriv payout quote is required to place this binary contract');
   const derivQuote = data.binaryType ? await requestDerivBinaryQuote({ symbol: data.symbol, type: data.binaryType, direction: data.direction, barrier: data.barrier, amount: data.stake, duration: data.binaryDurationValue! }) : undefined;
   const db = serviceDatabase();
@@ -180,7 +180,7 @@ export const placeRealTrade = createServerFn({ method: 'POST' }).middleware([req
   });
   if (error || !tradeId) throw new Error(error?.message || 'Could not open the real trade');
   if (data.binaryType) {
-    const { error: binaryError } = await db.from('real_trades').update({ contract_type: data.binaryType, barrier: data.binaryType === 'over_under' ? data.barrier ?? entryPrice : null }).eq('id', tradeId).eq('user_id', context.userId);
+    const { error: binaryError } = await db.from('real_trades').update({ contract_type: data.binaryType, barrier: data.binaryType === 'up_down' ? null : data.barrier ?? entryPrice }).eq('id', tradeId).eq('user_id', context.userId);
     if (binaryError) throw new Error('Trade opened but its binary contract could not be saved');
     const { error: payoutError } = await context.supabase.rpc('set_real_trade_binary_payout', { p_trade_id: tradeId, p_multiplier: derivQuote!.multiplier, p_duration_unit: data.binaryDurationUnit!, p_duration_value: data.binaryDurationValue! });
     if (payoutError) throw new Error(payoutError.message || 'The Deriv payout could not be reserved');

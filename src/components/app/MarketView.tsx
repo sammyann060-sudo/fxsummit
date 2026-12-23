@@ -8,8 +8,8 @@ import { PriceChart, type ChartApi, type ChartKind, type Indicators } from "@/co
 import { ChartDrawings, type Drawing, type Tool } from "@/components/app/ChartDrawings";
 import { AccountIcon, ChartTypeIcons, SymbolIcon, TVMark, ToolIcons, ToolbarIcons } from "@/components/app/icons";
 import { useStore, useTick, type Trade } from "@/lib/store";
-import { clearMarketQuote, getQuote, hasFreshMarketQuote, setMarketQuote } from "@/lib/feed";
-import { getInhouseMarketQuote } from "@/lib/real-trading.functions";
+import { buildPracticeHistory, clearMarketQuote, getQuote, hasFreshMarketQuote, setMarketQuote } from "@/lib/feed";
+import { getInhouseMarketHistory, getInhouseMarketQuote } from "@/lib/real-trading.functions";
 import { getSymbol } from "@/lib/symbols";
 import { InstrumentPicker } from "@/components/app/InstrumentPicker";
 import { fmtPrice } from "@/lib/format";
@@ -19,6 +19,7 @@ import { AdminEntry } from "@/components/admin/AdminEntry";
 import { BinaryDigitStream } from "@/components/app/BinaryDigitStream";
 import { getBinaryPayoutQuote } from '@/lib/binary-payout.functions';
 import { positionMargin, positionPnl } from '@/lib/position-trading';
+import { backtestWinRate } from '@/lib/trading';
 
 const INTERVALS = [
   { label: "15s", s: 15 },
@@ -45,8 +46,10 @@ const EMOJIS = ["😀", "😎", "🚀", "🔥", "💰", "📈", "📉", "⚠️"
 
 export function MarketView({ desktop = false, overlay, binary = false }: { desktop?: boolean; overlay?: ReactNode; binary?: boolean }) {
   useTick();
-  const { state, accountMode, realTrades, user } = useStore();
+  const { state, accountMode, realTrades, user, setRobot } = useStore();
   const [symbol, setSymbol] = useState(binary ? "V10" : "BTCUSD");
+  const [binaryType, setBinaryType] = useState<BinaryContractType>('up_down');
+  const [barrier, setBarrier] = useState(5);
   const [tf, setTf] = useState(900);
   const [kind, setKind] = useState<ChartKind>("candles");
   const [indicators, setIndicators] = useState<Indicators>({ ma: false, ema: false });
@@ -61,6 +64,7 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
   const [quoteStatus, setQuoteStatus] = useState<'idle' | 'connecting' | 'connected' | 'error'>('idle');
   const [quoteError, setQuoteError] = useState('');
   const [binaryPriceHistory, setBinaryPriceHistory] = useState<number[]>([]);
+  const digitMode = binary && binaryType !== 'up_down';
   const marketSource: 'okx' | 'inhouse' = getSymbol(symbol).category === 'Crypto' ? 'okx' : 'inhouse';
   const quote = getQuote(symbol);
   const key = `${symbol}:${tf}`;
@@ -69,6 +73,7 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
   const onApi = useCallback((a: ChartApi | null) => setApi(a), []);
   const tfLabel = INTERVALS.find((i) => i.s === tf)?.label ?? "";
   const loadMarketQuote = useServerFn(getInhouseMarketQuote);
+  const loadMarketHistory = useServerFn(getInhouseMarketHistory);
 
   useEffect(() => {
     if (accountMode !== 'real' || !user) { clearMarketQuote(symbol); setQuoteStatus('idle'); setQuoteError(''); return; }
@@ -95,6 +100,25 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
     return () => { active = false; clearInterval(timer); };
   }, [accountMode, symbol, user?.id, marketSource, loadMarketQuote]);
 
+  useEffect(() => {
+    if (!binary || !digitMode) return;
+    let active = true;
+    const refresh = async () => {
+      try {
+        if (accountMode === 'demo') {
+          const prices = buildPracticeHistory(symbol, 1, 1000).map((candle) => candle.close);
+          if (active) setBinaryPriceHistory(prices);
+        } else if (user) {
+          const rows = await loadMarketHistory({ data: { symbol, limit: 1000, source: 'inhouse' } });
+          if (active) setBinaryPriceHistory(rows.map((row) => 'price' in row ? row.price : row.close).filter((price) => Number.isFinite(price) && price > 0));
+        }
+      } catch { if (active && accountMode === 'real') setQuoteError('Could not load recent binary tick history'); }
+    };
+    void refresh();
+    const timer = setInterval(() => { void refresh(); }, accountMode === 'demo' ? 5000 : 2000);
+    return () => { active = false; clearInterval(timer); };
+  }, [binary, digitMode, symbol, accountMode, user?.id, loadMarketHistory]);
+
   const snapshot = () => {
     if (!api) return;
     api.chart.takeScreenshot().toBlob((b) => {
@@ -113,7 +137,7 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
   };
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-1">
+    <div className="relative flex h-full min-h-0 min-w-0 flex-1">
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-[45px] shrink-0 items-center justify-between px-[8.5px] md:h-[60px] md:px-[20px]">
         <div className="flex min-w-0 items-center gap-3">{!desktop && <div className="scale-75"><AdminEntry /></div>}<InstrumentPicker symbol={symbol} onChange={setSymbol} binaryOnly={binary} /></div>
@@ -125,7 +149,7 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
 
       <div className={cn("flex min-h-0 flex-1 flex-col bg-tv-frame py-px", full && "fixed inset-0 z-50 py-0")}>
         {/* TradingView-style top toolbar */}
-        <div className="no-scrollbar flex h-[39px] shrink-0 items-center overflow-x-auto bg-background pl-px text-[14.5px] text-tv-foreground md:h-[50px] md:pl-[6px] md:text-[16.5px]">
+        <div className={cn("no-scrollbar flex h-[39px] shrink-0 items-center overflow-x-auto bg-background pl-px text-[14.5px] text-tv-foreground md:h-[50px] md:pl-[6px] md:text-[16.5px]", digitMode && !desktop && "hidden")}>
           {INTERVALS.filter((i) => FAV_INTERVALS.includes(i.s)).map((i) => (
             <TbButton key={i.s} active={tf === i.s} onClick={() => setTf(i.s)} className="px-[6.5px]">
               {i.label}
@@ -211,7 +235,7 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
           </TbButton>
         </div>
 
-        <div className="flex min-h-0 flex-1 gap-[5px] pl-px pt-[4px]">
+        <div className={cn("flex min-h-0 flex-1 gap-[5px] pl-px pt-[4px]", digitMode && !desktop && "hidden")}>
           {/* Drawing tools */}
           <div className="no-scrollbar relative flex w-[52px] shrink-0 flex-col items-center overflow-y-auto rounded-[5px] bg-background pt-[9px] text-tv-foreground md:w-[64px] md:pt-[12px]">
             <ToolBtn label="Cross" active={tool === "cross"} onClick={() => pickTool("cross")} icon={<ToolIcons.cross />} />
@@ -243,7 +267,7 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
           <div className="relative min-w-0 flex-1 overflow-hidden rounded-l-[5px] bg-background">
             <ClientOnly fallback={<div className="absolute inset-0 animate-pulse bg-muted" />}>
               <PriceChart desktop={desktop} symbol={symbol} timeframe={tf} kind={kind} theme={state.theme} trades={accountMode === 'demo' ? state.trades : realTrades} indicators={indicators} onApi={onApi} onPriceHistory={binary ? setBinaryPriceHistory : undefined} practice={accountMode === 'demo'} marketSource={marketSource} />
-              {binary && <BinaryDigitStream symbol={symbol} price={quote.mid} historyPrices={binaryPriceHistory} active={accountMode === 'demo' || quoteStatus === 'connected'} practice={accountMode === 'demo'} desktop={desktop} />}
+              {binary && binaryType !== 'up_down' && <BinaryDigitStream symbol={symbol} price={quote.mid} historyPrices={binaryPriceHistory} active={accountMode === 'demo' || quoteStatus === 'connected'} practice={accountMode === 'demo'} desktop={desktop} contractType={binaryType} barrier={barrier} trades={accountMode === 'demo' ? state.trades : realTrades} onSelectDigit={setBarrier} />}
               <TradeActivityDock trades={accountMode === 'demo' ? state.trades : realTrades} desktop={desktop} />
               <ChartDrawings
                 api={api}
@@ -286,23 +310,49 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
             </a>
           </div>
         </div>
+        {digitMode && !desktop && <div className="min-h-0 flex-1 overflow-y-auto bg-background p-3"><BinaryDigitStream standalone symbol={symbol} price={quote.mid} historyPrices={binaryPriceHistory} active={accountMode === 'demo' || quoteStatus === 'connected'} practice={accountMode === 'demo'} desktop={false} contractType={binaryType} barrier={barrier} trades={accountMode === 'demo' ? state.trades : realTrades} onSelectDigit={setBarrier} /></div>}
       </div>
 
       {!desktop && (
         <>
-          <TradePanel symbol={symbol} marketSource={marketSource} binary={binary} />
+          <TradePanel symbol={symbol} marketSource={marketSource} binary={binary} binaryType={binaryType} setBinaryType={setBinaryType} barrier={barrier} setBarrier={setBarrier} />
           <div className="h-[7px] shrink-0 bg-muted" />
         </>
       )}
       {overlay}
     </div>
-    {desktop && <ManualTrade symbol={symbol} marketSource={marketSource} binary={binary} />}
+    {desktop && <ManualTrade symbol={symbol} marketSource={marketSource} binary={binary} binaryType={binaryType} setBinaryType={setBinaryType} barrier={barrier} setBarrier={setBarrier} />}
+    {binary && <BinaryAIScanner symbol={symbol} prices={binaryPriceHistory} binaryType={binaryType} barrier={barrier} />}
     </div>
   );
 }
 
 function Sep() {
   return <span className="mx-[6px] h-[20px] w-px shrink-0 bg-tv-frame" />;
+}
+
+function BinaryAIScanner({ symbol, prices, binaryType, barrier }: { symbol: string; prices: number[]; binaryType: BinaryContractType; barrier: number }) {
+  const { state, setRobot } = useStore();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const scan = () => {
+    if (prices.length < 10) { toast.error('The scanner needs more recent ticks before it can compare strategies'); return; }
+    setBusy(true);
+    const trend = backtestWinRate(prices, 'trend');
+    const reverse = backtestWinRate(prices, 'reverse');
+    const strategy = trend >= reverse ? 'trend' : 'reverse';
+    setRobot({ running: true, mode: 'binary', symbol, binaryType, barrier, strategy, binaryDurationUnit: binaryType === 'up_down' ? 'm' : 't', binaryDurationValue: binaryType === 'up_down' ? 1 : 5 });
+    setBusy(false);
+    toast.success('Rules based binary robot started', { description: `${strategy === 'trend' ? 'Trend following' : 'Reversal strategy'} selected from ${prices.length} recent ticks.` });
+  };
+  return <div className="pointer-events-none fixed bottom-[88px] right-3 z-50 flex flex-col items-end gap-2 sm:right-5 md:absolute md:bottom-5 md:right-5">
+    {open && <section className="pointer-events-auto w-[min(320px,calc(100vw-24px))] rounded-2xl border border-border bg-background p-4 shadow-2xl">
+      <div className="flex items-start justify-between gap-3"><div><h3 className="text-sm font-bold">AI Scanner</h3><p className="mt-1 text-[11px] leading-4 text-muted-foreground">Configured rules scan recent {symbol} prices and select a strategy. No external AI model is connected.</p></div><button onClick={() => setOpen(false)} aria-label="Close scanner" className="rounded-full p-1 text-muted-foreground hover:bg-muted"><X className="size-4" /></button></div>
+      <div className="mt-3 rounded-lg bg-muted/60 px-3 py-2 text-[11px] text-muted-foreground">{prices.length.toLocaleString()} recent ticks · {state.robot.running ? `Robot running (${state.robot.mode})` : 'Robot stopped'}</div>
+      <div className="mt-3 flex gap-2"><button disabled={busy || prices.length < 10} onClick={scan} className="h-10 flex-1 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground disabled:opacity-50">{busy ? 'Scanning…' : state.robot.running ? 'Restart auto trade' : 'Scan and auto trade'}</button>{state.robot.running && <button onClick={() => setRobot({ running: false })} className="h-10 rounded-lg border border-border px-3 text-xs font-semibold">Stop</button>}</div>
+    </section>}
+    <button onClick={() => setOpen((value) => !value)} aria-label="Open AI scanner" className="pointer-events-auto grid size-14 place-items-center rounded-full border-2 border-white/80 bg-gradient-to-br from-violet-500 to-blue-600 text-sm font-black text-white shadow-[0_5px_20px_rgba(72,70,220,.45)] ring-1 ring-violet-300/60">AI</button>
+  </div>;
 }
 
 function TbButton({ active, children, onClick, className, label }: { active?: boolean | undefined; children: ReactNode; onClick?: () => void; className?: string | undefined; label?: string | undefined }) {
@@ -579,16 +629,14 @@ function StakeInput({ t, className }: { t: ReturnType<typeof useTicket>; classNa
   );
 }
 
-function TradePanel({ symbol, marketSource, binary = false }: { symbol: string; marketSource: 'okx' | 'inhouse'; binary?: boolean }) {
+function TradePanel({ symbol, marketSource, binary = false, binaryType, setBinaryType, barrier, setBarrier }: { symbol: string; marketSource: 'okx' | 'inhouse'; binary?: boolean; binaryType: BinaryContractType; setBinaryType: (type: BinaryContractType) => void; barrier: number; setBarrier: (digit: number) => void }) {
   useTick();
   const t = useTicket(symbol, marketSource, binary);
-  const [binaryType, setBinaryType] = useState<BinaryContractType>('up_down');
-  const [barrier, setBarrier] = useState(5);
   const q = getQuote(symbol);
   const d = getSymbol(symbol).decimals;
   const buyQuote = useBinaryPayout(symbol, binaryType, 'buy', barrier, t.stake, t.duration, binary);
   const sellQuote = useBinaryPayout(symbol, binaryType, 'sell', barrier, t.stake, t.duration, binary);
-  const labels = binary ? binaryType === 'even_odd' ? ['EVEN', 'ODD'] : binaryType === 'over_under' ? [`OVER ${barrier}`, `UNDER ${barrier}`] : ['UP', 'DOWN'] : ['SELL', 'BUY'];
+  const labels = binary ? binaryType === 'even_odd' ? ['EVEN', 'ODD'] : binaryType === 'over_under' ? [`OVER ${barrier}`, `UNDER ${barrier}`] : binaryType === 'matches_differs' ? [`MATCH ${barrier}`, `DIFFER ${barrier}`] : ['UP', 'DOWN'] : ['SELL', 'BUY'];
   const settlementType = binary ? binaryType : undefined;
   const binaryReady = !binary || Boolean(buyQuote.quote && sellQuote.quote);
 
@@ -600,7 +648,7 @@ function TradePanel({ symbol, marketSource, binary = false }: { symbol: string; 
           <StakeInput t={t} className="justify-center text-center" />
         </Stepper>
       </div>
-      {binary && <div className="mt-2 grid grid-cols-3 gap-1.5"><select aria-label="Binary contract type" value={binaryType} onChange={(event) => { setBinaryType(event.target.value as BinaryContractType); t.setDuration(1); }} className="h-8 rounded-md border border-input bg-background px-2 text-[10px]"><option value="up_down">Rise / Fall</option><option value="over_under">Over / Under</option><option value="even_odd">Even / Odd</option></select>{binaryType === 'over_under' && <label className="col-span-2 flex items-center gap-1.5 text-[10px] text-muted-foreground">Digit<select aria-label="Select last digit" value={barrier} onChange={(event) => setBarrier(Number(event.target.value))} className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 font-mono text-xs text-foreground">{Array.from({ length: 10 }, (_, digit) => <option key={digit} value={digit}>{digit}</option>)}</select></label>}</div>}
+      {binary && <div className="mt-2 grid grid-cols-3 gap-1.5"><select aria-label="Binary contract type" value={binaryType} onChange={(event) => { setBinaryType(event.target.value as BinaryContractType); t.setDuration(1); }} className="h-8 rounded-md border border-input bg-background px-2 text-[10px]"><option value="up_down">Rise / Fall</option><option value="over_under">Over / Under</option><option value="even_odd">Even / Odd</option><option value="matches_differs">Matches / Differs</option></select>{['over_under','matches_differs'].includes(binaryType) && <label className="col-span-2 flex items-center gap-1.5 text-[10px] text-muted-foreground">Digit<select aria-label="Select last digit" value={barrier} onChange={(event) => setBarrier(Number(event.target.value))} className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 font-mono text-xs text-foreground">{Array.from({ length: 10 }, (_, digit) => <option key={digit} value={digit}>{digit}</option>)}</select></label>}</div>}
       <div className="mt-[4px] flex min-h-[18px] items-center justify-between gap-2">
         <span className="text-[11.5px] text-muted-foreground">{binary ? 'Deriv payout quote' : 'Required margin'}</span>
         <span className="tabular text-right text-[12px] font-bold text-success">{binary ? buyQuote.quote && sellQuote.quote ? `${buyQuote.quote.payout.toFixed(2)} / ${sellQuote.quote.payout.toFixed(2)} USDT` : buyQuote.loading || sellQuote.loading ? 'Updating quote...' : 'Quote unavailable' : `${positionMargin(symbol, q.mid, t.stake).toFixed(2)} ${t.real ? 'USDT' : t.currency}`}</span>
@@ -689,23 +737,21 @@ function BigTradeButton({ variant, label, price, onClick, disabled = false }: { 
   );
 }
 
-function ManualTrade({ symbol, marketSource, binary = false }: { symbol: string; marketSource: 'okx' | 'inhouse'; binary?: boolean }) {
+function ManualTrade({ symbol, marketSource, binary = false, binaryType, setBinaryType, barrier, setBarrier }: { symbol: string; marketSource: 'okx' | 'inhouse'; binary?: boolean; binaryType: BinaryContractType; setBinaryType: (type: BinaryContractType) => void; barrier: number; setBarrier: (digit: number) => void }) {
   useTick();
   const t = useTicket(symbol, marketSource, binary);
-  const [binaryType, setBinaryType] = useState<BinaryContractType>('up_down');
-  const [barrier, setBarrier] = useState(5);
   const q = getQuote(symbol);
   const d = getSymbol(symbol).decimals;
   const buyQuote = useBinaryPayout(symbol, binaryType, 'buy', barrier, t.stake, t.duration, binary);
   const sellQuote = useBinaryPayout(symbol, binaryType, 'sell', barrier, t.stake, t.duration, binary);
   const binaryReady = !binary || Boolean(buyQuote.quote && sellQuote.quote);
-  const labels = binary ? binaryType === 'even_odd' ? ['EVEN', 'ODD'] : binaryType === 'over_under' ? [`OVER ${barrier}`, `UNDER ${barrier}`] : ['UP', 'DOWN'] : ['SELL', 'BUY'];
+  const labels = binary ? binaryType === 'even_odd' ? ['EVEN', 'ODD'] : binaryType === 'over_under' ? [`OVER ${barrier}`, `UNDER ${barrier}`] : binaryType === 'matches_differs' ? [`MATCH ${barrier}`, `DIFFER ${barrier}`] : ['UP', 'DOWN'] : ['SELL', 'BUY'];
   const settlementType = binary ? binaryType : undefined;
   return (
     <aside aria-label="Manual trade" className="flex w-[262px] shrink-0 flex-col overflow-y-auto border-l border-border bg-background px-[15px] pt-[11px]">
       <h2 className="text-[17px] font-bold leading-[22px]">Manual trade</h2>
       <div className="mt-[5px] space-y-[13px]">
-        {binary && <div><label className="text-[11px] text-muted-foreground">Contract type<select aria-label="Binary contract type" value={binaryType} onChange={(event) => { const next=event.target.value as BinaryContractType; setBinaryType(next); t.setDuration(1); }} className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-xs"><option value="up_down">Rise / Fall</option><option value="over_under">Over / Under</option><option value="even_odd">Even / Odd</option></select></label>{binaryType === 'over_under' && <label className="mt-2 flex h-10 items-center justify-between rounded-lg border border-input px-3 text-xs text-muted-foreground">Last digit<select aria-label="Select last digit" value={barrier} onChange={(event) => setBarrier(Number(event.target.value))} className="h-8 rounded-md bg-background px-2 font-mono text-sm text-foreground">{Array.from({ length: 10 }, (_, digit) => <option key={digit} value={digit}>{digit}</option>)}</select></label>}</div>}
+        {binary && <div><label className="text-[11px] text-muted-foreground">Contract type<select aria-label="Binary contract type" value={binaryType} onChange={(event) => { const next=event.target.value as BinaryContractType; setBinaryType(next); t.setDuration(1); }} className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-xs"><option value="up_down">Rise / Fall</option><option value="over_under">Over / Under</option><option value="even_odd">Even / Odd</option><option value="matches_differs">Matches / Differs</option></select></label>{['over_under','matches_differs'].includes(binaryType) && <label className="mt-2 flex h-10 items-center justify-between rounded-lg border border-input px-3 text-xs text-muted-foreground">Last digit<select aria-label="Select last digit" value={barrier} onChange={(event) => setBarrier(Number(event.target.value))} className="h-8 rounded-md bg-background px-2 font-mono text-sm text-foreground">{Array.from({ length: 10 }, (_, digit) => <option key={digit} value={digit}>{digit}</option>)}</select></label>}</div>}
         {binary ? <label className="block text-[11px] text-muted-foreground">Expiry ({binaryType === 'up_down' ? 'minutes' : 'ticks'})<select aria-label={binaryType === 'up_down' ? 'Expiry in minutes' : 'Expiry in ticks'} value={t.duration} onChange={(event) => t.setDuration(Number(event.target.value))} className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-xs">{(binaryType === 'up_down' ? [1,2,5] : [1,2,3,4,5,10,20,30,50,100]).map(value=><option key={value} value={value}>{value} {binaryType==='up_down'?(value===1?'minute':'minutes'):(value===1?'tick':'ticks')}</option>)}</select></label> : <TicketCard label="Duration" value={formatDuration(t.duration)} onMinus={t.durationDown} onPlus={t.durationUp} />}
         <TicketCard label={binary ? 'Stake' : 'Lot size'} value={<StakeInput t={t} />} onMinus={t.stakeDown} onPlus={t.stakeUp} />
       </div>

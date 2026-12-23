@@ -198,7 +198,7 @@ export function PriceChart({
         if (marketSource === 'inhouse' && history.length < 20) history = anchoredHistory(symbol, timeframe, wide ? 320 : 160);
       } catch { history = marketSource === 'inhouse' ? anchoredHistory(symbol, timeframe, wide ? 320 : 160) : []; }
       if (cancelled || !el.current) { chart.remove(); return; }
-      onPriceHistoryRef.current?.(priceHistory.slice(-100));
+      onPriceHistoryRef.current?.(priceHistory.slice(-1000));
       if (kind === "area") {
         series = chart.addSeries(lc.AreaSeries, { lineColor: c.line, topColor: c.areaTop, bottomColor: c.areaBottom, lineWidth: 2, priceFormat, priceLineColor: c.up, priceLineStyle: lc.LineStyle.Dotted });
       } else if (kind === "line") {

@@ -1,7 +1,7 @@
 // Shared stake and payout rules used by the live trading interface.
 
 export type Direction = "buy" | "sell";
-export type BinaryContractType = "up_down" | "over_under" | "even_odd";
+export type BinaryContractType = "up_down" | "over_under" | "even_odd" | "matches_differs";
 export type AccountId = "USD" | "USDT";
 export type TradeStatus = "active" | "won" | "lost" | "draw";
 
@@ -42,6 +42,11 @@ export function settleBinaryTrade(type: BinaryContractType, direction: Direction
   const digit = binaryLastDigit(close);
   if (type === "even_odd") {
     const won = direction === "buy" ? digit % 2 === 0 : digit % 2 === 1;
+    return won ? { status: "won", payout: round2(stake * payoutMultiplier) } : { status: "lost", payout: 0 };
+  }
+  if (type === "matches_differs") {
+    const matched = digit === barrier;
+    const won = direction === 'buy' ? matched : !matched;
     return won ? { status: "won", payout: round2(stake * payoutMultiplier) } : { status: "lost", payout: 0 };
   }
   if (type === "over_under") {

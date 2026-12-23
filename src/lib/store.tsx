@@ -10,6 +10,7 @@ import {
   round2,
   settleTrade,
   settleBinaryTrade,
+  DURATIONS,
   STARTING_BALANCE,
   validateStake,
   type AccountId,
@@ -21,6 +22,7 @@ import { DEFAULT_SETTINGS, actionAllowed, type SiteSettings } from "./admin-rule
 import { getInhouseMarketQuote, placeRealTrade, settleDueRealTrades, openMarketPosition as openRealPosition, closeMarketPosition as closeRealPosition } from "./real-trading.functions";
 import { SYMBOLS } from "./symbols";
 import { positionMargin, positionPnl, MIN_LOT } from './position-trading';
+import { getBinaryPayoutQuote } from './binary-payout.functions';
 
 export type Trade = {
   id: string;
@@ -57,10 +59,16 @@ function notifyTradeResult(trade: Trade) {
 
 export type RobotConfig = {
   running: boolean;
+  mode: 'market' | 'binary';
   symbol: string;
   stake: number;
+  lots: number;
   duration: number;
   strategy: "trend" | "reverse" | "random";
+  binaryType: BinaryContractType;
+  barrier: number;
+  binaryDurationUnit: 'm' | 't';
+  binaryDurationValue: number;
   stopLoss: number;
   takeProfit: number;
   /** When the current (or last) robot session started. */
@@ -95,7 +103,7 @@ export function freshState(): AppState {
     accountMode: 'demo',
     trades: [],
     theme: "light",
-    robot: { running: false, symbol: "BTCUSD", stake: 5, duration: 5, strategy: "trend", stopLoss: 10, takeProfit: 200 },
+    robot: { running: false, mode: 'market', symbol: "BTCUSD", stake: 5, lots: 0.01, duration: 5, strategy: "trend", binaryType: 'up_down', barrier: 5, binaryDurationUnit: 't', binaryDurationValue: 1, stopLoss: 10, takeProfit: 200 },
   };
 }
 
@@ -114,7 +122,7 @@ type Ctx = {
   realTrades: Trade[];
   realSettings: { enabled: boolean; minStake: number; maxStake: number; reserveMaxStake: number };
   placeTrade: (trade: { symbol: string; direction: Direction; stake: number; duration: number; byRobot?: boolean; binaryType?: BinaryContractType; barrier?: number; payoutMultiplier?: number; binaryDurationUnit?: 'm'|'t'; binaryDurationValue?: number }) => string | null;
-  openPosition: (position: { symbol: string; direction: Direction; lots: number }) => Promise<string | null>;
+  openPosition: (position: { symbol: string; direction: Direction; lots: number; byRobot?: boolean }) => Promise<string | null>;
   closePosition: (id: string) => Promise<string | null>;
   setAccountMode: (mode: 'demo' | 'real') => void;
   submitRealTrade: (trade: { symbol: string; direction: Direction; stake: number; duration: number; byRobot?: boolean; marketSource?: 'okx' | 'inhouse'; binaryType?: BinaryContractType; barrier?: number; payoutMultiplier?: number; binaryDurationUnit?: 'm'|'t'; binaryDurationValue?: number }) => Promise<string | null>;
@@ -142,7 +150,8 @@ export function robotSession(s: AppState, trades: Trade[] = []) {
   const done = sessionTrades.filter((t) => t.status !== "active");
   const profits = round2(done.filter((t) => t.status === "won").reduce((a, t) => a + (t.payout ?? 0) - t.stake, 0));
   const losses = done.filter((t) => t.status === "lost").length;
-  const pl = round2(done.reduce((a, t) => a + (t.payout ?? 0) - t.stake, 0));
+  const floating = sessionTrades.filter((t) => t.positionMode && t.status === 'active').reduce((sum, t) => sum + positionPnl(t.symbol, t.direction, t.lots ?? 0, t.entry, getQuote(t.symbol).mid), 0);
+  const pl = round2(done.reduce((a, t) => a + (t.payout ?? 0) - (t.positionMode ? t.margin ?? t.stake : t.stake), 0) + floating);
   return { trades: sessionTrades.length, profits, losses, pl };
 }
 
@@ -152,6 +161,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const closePositionServer = useServerFn(closeRealPosition);
   const settleReal = useServerFn(settleDueRealTrades);
   const loadInhouseQuote = useServerFn(getInhouseMarketQuote);
+  const requestBinaryQuote = useServerFn(getBinaryPayoutQuote);
   const [state, setState] = useState<AppState>(freshState);
   const [hydrated, setHydrated] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -170,6 +180,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const realSettingsRef = useRef(realSettings);
   realSettingsRef.current = realSettings;
   const robotSubmitPending = useRef(false);
+  const requestBinaryQuoteRef = useRef(requestBinaryQuote);
+  requestBinaryQuoteRef.current = requestBinaryQuote;
   const lastRealRefreshError = useRef<string | null>(null);
   const lastRealSettlementError = useRef<string | null>(null);
   const settingsRef = useRef(siteSettings);
@@ -243,15 +255,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return null;
   }, [commit]);
 
-  const openPosition: Ctx['openPosition'] = useCallback(async ({ symbol, direction, lots }) => {
-    if (!actionAllowed(settingsRef.current, 'trade')) return 'Trading is currently paused';
+  const openPosition: Ctx['openPosition'] = useCallback(async ({ symbol, direction, lots, byRobot }) => {
+    if (!actionAllowed(settingsRef.current, byRobot ? 'robot' : 'trade')) return 'Trading is currently paused';
     if (!Number.isFinite(lots) || lots < MIN_LOT || lots > 100 || Math.round(lots * 100) !== lots * 100) return 'Enter a lot size from 0.01 to 100 lots';
     if (ref.current.accountMode === 'real') {
       if (!user) return 'Sign in to open a live position';
       try {
-        const result = await openPositionServer({ data: { symbol, direction, lots, real: true } });
+        const result = await openPositionServer({ data: { symbol, direction, lots, real: true, byRobot: Boolean(byRobot) } });
         const row = result.position;
-        const position: Trade = { id: row.id, symbol: row.symbol, direction: row.direction as Direction, stake: Number(row.margin), margin: Number(row.margin), lots: Number(row.lots), positionMode: true, entry: Number(row.entry_price), account: 'USDT', openedAt: Date.parse(row.opened_at), expiresAt: Number.POSITIVE_INFINITY, duration: 0, status: 'active', real: true };
+        const position: Trade = { id: row.id, symbol: row.symbol, direction: row.direction as Direction, stake: Number(row.margin), margin: Number(row.margin), lots: Number(row.lots), positionMode: true, entry: Number(row.entry_price), account: 'USDT', openedAt: Date.parse(row.opened_at), expiresAt: Number.POSITIVE_INFINITY, duration: 0, status: 'active', real: true, ...(byRobot ? { byRobot: true } : {}) };
         setRealBalance(result.balance);
         setRealTrades((trades) => [position, ...trades.filter((trade) => trade.id !== position.id)].slice(0, 200));
         toast.success('Position opened', { description: `${direction.toUpperCase()} ${symbol} | ${lots.toFixed(2)} lots | Margin ${position.margin?.toFixed(2)} USDT` });
@@ -263,7 +275,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const margin = positionMargin(symbol, entry, lots);
     if (margin > current.balances[current.active]) return `Insufficient funds. Required margin: ${margin.toFixed(2)} ${current.active}`;
     const now = Date.now();
-    const position: Trade = { id: uid(12), symbol, direction, stake: margin, margin, lots, positionMode: true, entry, account: current.active, openedAt: now, expiresAt: Number.POSITIVE_INFINITY, duration: 0, status: 'active' };
+    const position: Trade = { id: uid(12), symbol, direction, stake: margin, margin, lots, positionMode: true, entry, account: current.active, openedAt: now, expiresAt: Number.POSITIVE_INFINITY, duration: 0, status: 'active', ...(byRobot ? { byRobot: true } : {}) };
     commit({ ...current, balances: { ...current.balances, [current.active]: round2(current.balances[current.active] - margin) }, trades: [position, ...current.trades].slice(0, 300) });
     toast.success('Position opened', { description: `${direction.toUpperCase()} ${symbol} | ${lots.toFixed(2)} lots | Margin ${margin.toFixed(2)} ${current.active}` });
     return null;
@@ -349,7 +361,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
         const mappedTrades: Trade[] = [
           ...result.trades.map((row) => ({ id: row.id, symbol: row.symbol, direction: row.direction as Direction, stake: Number(row.stake), entry: Number(row.entry_price), ...(row.close_price === null ? {} : { close: Number(row.close_price) }), payout: Number(row.payout), payoutMultiplier: Number(row.payout_multiplier), account: 'USDT' as const, openedAt: Date.parse(row.created_at), expiresAt: Date.parse(row.expires_at), duration: row.duration_seconds, status: row.status === 'open' ? 'active' as const : row.status as TradeStatus, real: true, byRobot: row.by_robot, ...(row.contract_type === 'up_down' ? {} : { binaryType: row.contract_type as BinaryContractType }), ...(row.barrier !== null ? { barrier: Number(row.barrier) } : {}), ...('binary_duration_unit' in row && (row.binary_duration_unit === 'm' || row.binary_duration_unit === 't') ? { binaryDurationUnit: row.binary_duration_unit, binaryDurationValue: Number(row.binary_duration_value) } : {}) })),
-          ...result.positions.map((row) => ({ id: row.id, symbol: row.symbol, direction: row.direction as Direction, stake: Number(row.margin), margin: Number(row.margin), lots: Number(row.lots), positionMode: true, entry: Number(row.entry_price), ...(row.close_price === null ? {} : { close: Number(row.close_price) }), payout: Number(row.payout), account: 'USDT' as const, openedAt: Date.parse(row.opened_at), expiresAt: Number.POSITIVE_INFINITY, duration: 0, status: row.status === 'open' ? 'active' as const : row.status as TradeStatus, real: true })),
+          ...result.positions.map((row) => ({ id: row.id, symbol: row.symbol, direction: row.direction as Direction, stake: Number(row.margin), margin: Number(row.margin), lots: Number(row.lots), positionMode: true, entry: Number(row.entry_price), ...(row.close_price === null ? {} : { close: Number(row.close_price) }), payout: Number(row.payout), account: 'USDT' as const, openedAt: Date.parse(row.opened_at), expiresAt: Number.POSITIVE_INFINITY, duration: 0, status: row.status === 'open' ? 'active' as const : row.status as TradeStatus, real: true, byRobot: row.by_robot })),
         ];
         const previousTrades = new Map(realTradesRef.current.map((trade) => [trade.id, trade]));
         for (const trade of mappedTrades) if (previousTrades.get(trade.id)?.status === 'active' && trade.status !== 'active') notifyTradeResult(trade);
@@ -406,6 +418,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const reason = robotStopReason(robotSession(cur, sourceTrades).pl, cur.robot.stopLoss, cur.robot.takeProfit);
         if (reason) {
           commit({ ...cur, robot: { ...cur.robot, running: false } });
+          for (const position of sourceTrades.filter((trade) => trade.byRobot && trade.positionMode && trade.status === 'active')) void closePosition(position.id);
           toast(reason === "stop_loss" ? "Robot stopped: stop loss reached" : "Robot stopped: take profit reached");
           return;
         }
@@ -424,26 +437,47 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             dir = r.strategy === 'trend' ? (up ? 'buy' : 'sell') : (up ? 'sell' : 'buy');
           }
         }
-        if (cur.accountMode === 'real') {
-          if (robotSubmitPending.current || !realSettingsRef.current.enabled || r.stake > realSettingsRef.current.reserveMaxStake) return;
+        if (r.mode === 'binary') {
+          if (robotSubmitPending.current) return;
           robotSubmitPending.current = true;
-          void (async () => {
-            try {
-              const marketSource = SYMBOLS.find((item) => item.id === r.symbol)?.category === 'Crypto' ? 'okx' : 'inhouse';
-              const err = await submitRealTradeRef.current({ symbol: r.symbol, direction: dir, stake: r.stake, duration: r.duration, byRobot: true, marketSource });
-              if (err) {
+          const contractDuration = r.binaryDurationUnit === 'm' ? r.binaryDurationValue * 60 : DURATIONS[0];
+          void requestBinaryQuoteRef.current({ data: { symbol: r.symbol, type: r.binaryType, direction: dir, barrier: r.barrier, amount: r.stake, duration: r.binaryDurationValue } })
+            .then(async (payout) => {
+              const details = { binaryType: r.binaryType, barrier: r.barrier, payoutMultiplier: payout.multiplier, binaryDurationUnit: r.binaryDurationUnit, binaryDurationValue: r.binaryDurationValue };
+              const error = cur.accountMode === 'real'
+                ? await submitRealTradeRef.current({ symbol: r.symbol, direction: dir, stake: r.stake, duration: contractDuration, byRobot: true, marketSource: SYMBOLS.find((item) => item.id === r.symbol)?.category === 'Crypto' ? 'okx' : 'inhouse', ...details })
+                : placeTrade({ symbol: r.symbol, direction: dir, stake: r.stake, duration: contractDuration, byRobot: true, ...details });
+              if (error) {
                 commit({ ...ref.current, robot: { ...ref.current.robot, running: false } });
-                toast.error(`Robot stopped: ${err}`);
+                toast.error(`Robot stopped: ${error}`);
               }
-            } finally { robotSubmitPending.current = false; }
-          })();
-        } else {
-          const error = placeTrade({ symbol: r.symbol, direction: dir, stake: r.stake, duration: r.duration, byRobot: true });
-          if (error) { commit({ ...ref.current, robot: { ...ref.current.robot, running: false } }); toast.error(`Robot stopped: ${error}`); }
+            })
+            .catch((error) => {
+              commit({ ...ref.current, robot: { ...ref.current.robot, running: false } });
+              toast.error(`Robot stopped: ${error instanceof Error ? error.message : 'Could not get a current payout quote'}`);
+            })
+            .finally(() => { robotSubmitPending.current = false; });
+          return;
         }
+        if (robotSubmitPending.current) return;
+        robotSubmitPending.current = true;
+        void openPosition({ symbol: r.symbol, direction: dir, lots: r.lots, byRobot: true })
+          .then((error) => {
+            if (error) {
+              commit({ ...ref.current, robot: { ...ref.current.robot, running: false } });
+              toast.error(`Robot stopped: ${error}`);
+            }
+          })
+          .catch((error) => {
+            commit({ ...ref.current, robot: { ...ref.current.robot, running: false } });
+            toast.error(`Robot stopped: ${error instanceof Error ? error.message : 'Could not open the market position'}`);
+          })
+          .finally(() => { robotSubmitPending.current = false; });
+        return;
+
       }
     });
-  }, [hydrated, commit, placeTrade]);
+  }, [hydrated, commit, placeTrade, openPosition, closePosition]);
 
   // Load the signed-in user's profile for live account features.
   useEffect(() => {
@@ -555,8 +589,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const config = { ...ref.current.robot, ...r };
           if (!user) { toast.error('Sign in before starting the live account robot'); return; }
           if (!realSettingsRef.current.enabled || !actionAllowed(settingsRef.current, 'trade') || !actionAllowed(settingsRef.current, 'robot')) { toast.error('Live account robot trading is currently unavailable'); return; }
-          if (!hasFreshMarketQuote(config.symbol)) { toast.error('Wait for a fresh in-house market price before starting'); return; }
-          if (config.stake < realSettingsRef.current.minStake || (realSettingsRef.current.maxStake > 0 && config.stake > realSettingsRef.current.maxStake) || config.stake > realSettingsRef.current.reserveMaxStake || config.stake > realBalance) { toast.error('Check your live USDT balance, payout reserve, and configured stake settings'); return; }
+          if (!hasFreshMarketQuote(config.symbol)) { toast.error('Wait for a fresh market price before starting'); return; }
+          if (config.mode === 'binary') {
+            if (config.stake < realSettingsRef.current.minStake || (realSettingsRef.current.maxStake > 0 && config.stake > realSettingsRef.current.maxStake) || config.stake > realSettingsRef.current.reserveMaxStake || config.stake > realBalance) { toast.error('Check your live USDT balance, payout reserve, and configured stake settings'); return; }
+          } else if (config.lots < MIN_LOT || config.lots > 100 || positionMargin(config.symbol, getQuote(config.symbol).mid, config.lots) > realBalance) { toast.error('Check the lot size and available margin for this market'); return; }
         }
         if (r.running && !actionAllowed(settingsRef.current, 'robot')) { toast.error('Robot trading is currently paused'); return; }
         const cur = ref.current.robot;

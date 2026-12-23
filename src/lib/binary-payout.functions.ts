@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 
-const quoteInput = z.object({ symbol: z.string().max(16), type: z.enum(['up_down', 'over_under', 'even_odd']), direction: z.enum(['buy', 'sell']), barrier: z.number().int().min(0).max(9).optional(), amount: z.number().positive().max(100000), duration: z.number().int().positive().max(1000) });
+const quoteInput = z.object({ symbol: z.string().max(16), type: z.enum(['up_down', 'over_under', 'even_odd', 'matches_differs']), direction: z.enum(['buy', 'sell']), barrier: z.number().int().min(0).max(9).optional(), amount: z.number().positive().max(100000), duration: z.number().int().positive().max(1000) }).refine((value) => !['over_under', 'matches_differs'].includes(value.type) || value.barrier !== undefined, { message: 'Select a last digit for this contract' });
 export type DerivQuoteInput = z.infer<typeof quoteInput>;
 
 const derivSymbol = (symbol: string) => {
@@ -14,9 +14,10 @@ export async function requestDerivBinaryQuote(data: DerivQuoteInput) {
   if (!underlying_symbol) throw new Error('Deriv quotes are unavailable for this binary market.');
   const contract_type = data.type === 'over_under' ? data.direction === 'buy' ? 'DIGITOVER' : 'DIGITUNDER'
     : data.type === 'even_odd' ? data.direction === 'buy' ? 'DIGITEVEN' : 'DIGITODD'
+      : data.type === 'matches_differs' ? data.direction === 'buy' ? 'DIGITMATCH' : 'DIGITDIFF'
       : data.direction === 'buy' ? 'CALL' : 'PUT';
   const request: Record<string, unknown> = { req_id: 1, proposal: 1, amount: data.amount, basis: 'stake', contract_type, currency: 'USD', duration: data.duration, duration_unit: data.type === 'up_down' ? 'm' : 't', underlying_symbol };
-  if (data.type === 'over_under') request['barrier'] = String(data.barrier ?? 5);
+  if (data.type === 'over_under' || data.type === 'matches_differs') request['barrier'] = String(data.barrier ?? 5);
 
   return await new Promise<{ payout: number; multiplier: number; quoteAt: number }>((resolve, reject) => {
     const socket = new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');

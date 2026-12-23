@@ -6,11 +6,13 @@ import { PageHeader } from "@/components/app/PageHeader";
 import { InstrumentPicker } from "@/components/app/InstrumentPicker";
 import { pageHead } from "@/components/app/meta";
 import { robotSession, useStore, useTick } from "@/lib/store";
-import { DURATIONS, STAKE_STEPS, backtestWinRate, formatDuration, formatMoney, round2, stepValue } from "@/lib/trading";
+import { DURATIONS, STAKE_STEPS, backtestWinRate, formatDuration, formatMoney, round2, stepValue, type BinaryContractType } from "@/lib/trading";
 import { getInhouseMarketHistory } from '@/lib/real-trading.functions';
 import { buildPracticeHistory } from '@/lib/feed';
 import { actionAllowed } from "@/lib/admin-rules";
 import { SYMBOLS } from "@/lib/symbols";
+import { getQuote } from '@/lib/feed';
+import { positionMargin } from '@/lib/position-trading';
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/robot")({
@@ -116,8 +118,9 @@ function RobotPage() {
   const locked = r.running;
   const pl = session.pl;
   const robotEnabled = actionAllowed(siteSettings, 'robot');
-  const liveReady = !!user && realSettings.enabled && r.stake >= realSettings.minStake && (realSettings.maxStake <= 0 || r.stake <= realSettings.maxStake) && r.stake <= realSettings.reserveMaxStake && r.stake <= realBalance;
-  const demoReady = r.stake >= 1 && r.stake <= state.balances[state.active];
+  const requiredMargin = positionMargin(r.symbol, getQuote(r.symbol).mid, r.lots);
+  const liveReady = !!user && realSettings.enabled && (r.mode === 'binary' ? r.stake >= realSettings.minStake && (realSettings.maxStake <= 0 || r.stake <= realSettings.maxStake) && r.stake <= realSettings.reserveMaxStake && r.stake <= realBalance : r.lots >= 0.01 && r.lots <= 100 && requiredMargin <= realBalance);
+  const demoReady = r.mode === 'binary' ? r.stake >= 1 && r.stake <= state.balances[state.active] : r.lots >= 0.01 && r.lots <= 100 && requiredMargin <= state.balances[state.active];
   const ready = live ? liveReady : demoReady;
 
   return (
@@ -127,27 +130,50 @@ function RobotPage() {
         <SectionTitle title={live ? 'Real Account' : 'Demo Account'} sub={`${formatMoney(live ? realBalance : state.balances.USDT, 'USDT')} available for trading`} />
 
         <div className="mt-[24px]">
+          <SectionTitle title="Robot type" sub="Choose price positions or timed binary contracts" />
+          <select aria-label="Robot type" disabled={locked} value={r.mode} onChange={(event) => setRobot({ mode: event.target.value as 'market' | 'binary' })} className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm">
+            <option value="market">Markets - lot positions/contracts</option>
+            <option value="binary">Binary - Rise/Fall and digit contracts</option>
+          </select>
+        </div>
+
+        {r.mode === 'binary' && <div className="mt-[18px] grid grid-cols-2 gap-3">
+          <label className="text-[11px] text-muted-foreground">Binary contract
+            <select disabled={locked} value={r.binaryType} onChange={(event) => setRobot({ binaryType: event.target.value as BinaryContractType, binaryDurationUnit: event.target.value === 'up_down' ? 'm' : 't', binaryDurationValue: 1 })} className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-xs text-foreground">
+              <option value="up_down">Rise / Fall</option><option value="over_under">Over / Under</option><option value="even_odd">Even / Odd</option><option value="matches_differs">Matches / Differs</option>
+            </select>
+          </label>
+          {['over_under','matches_differs'].includes(r.binaryType) && <label className="text-[11px] text-muted-foreground">Digit
+            <select disabled={locked} value={r.barrier} onChange={(event) => setRobot({ barrier: Number(event.target.value) })} className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 font-mono text-sm text-foreground">{Array.from({length:10},(_,digit)=><option key={digit} value={digit}>{digit}</option>)}</select>
+          </label>}
+          <label className="col-span-2 text-[11px] text-muted-foreground">Expiry ({r.binaryType === 'up_down' ? 'minutes' : 'ticks'})
+            <select disabled={locked} value={r.binaryDurationValue} onChange={(event) => setRobot({ binaryDurationValue: Number(event.target.value) })} className="mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-xs text-foreground">{(r.binaryType === 'up_down' ? [1,2,5] : [1,2,3,4,5,10,20,50,100]).map((value)=><option key={value} value={value}>{value} {r.binaryType === 'up_down' ? value===1?'minute':'minutes' : value===1?'tick':'ticks'}</option>)}</select>
+          </label>
+        </div>}
+
+        <div className="mt-[24px]">
           <SectionTitle title="Order parameters" sub="Applied to each order" />
-          <div className="grid grid-cols-2 gap-[13px]">
-            <div>
+          <div className={cn("grid gap-[13px]", r.mode === 'binary' ? 'grid-cols-1' : 'grid-cols-2')}>
+            {r.mode !== 'binary' && <div>
               <div className="mb-[7px] pl-[2px] text-[11.5px] text-muted-foreground">Duration</div>
               <Stepper
                 label="duration"
                 disabled={locked}
-                value={formatDuration(r.duration)}
+                value={r.mode === 'binary' ? `${r.binaryDurationValue} ${r.binaryDurationUnit === 'm' ? 'min' : 'ticks'}` : formatDuration(r.duration)}
                 onMinus={() => setRobot({ duration: stepValue(DURATIONS, r.duration, -1) })}
                 onPlus={() => setRobot({ duration: stepValue(DURATIONS, r.duration, 1) })}
               />
-            </div>
+            </div>}
             <div>
-              <div className="mb-[7px] pl-[2px] text-[11.5px] text-muted-foreground">Stake</div>
+              <div className="mb-[7px] pl-[2px] text-[11.5px] text-muted-foreground">{r.mode === 'binary' ? 'Stake' : 'Lot size'}</div>
               <Stepper
-                label="stake"
+                label={r.mode === 'binary' ? 'stake' : 'lot size'}
                 disabled={locked}
-                value={`${live ? 'USDT ' : '$'}${r.stake}`}
-                onMinus={() => setRobot({ stake: stepValue(STAKE_STEPS, r.stake, -1) })}
-                onPlus={() => setRobot({ stake: stepValue(STAKE_STEPS, r.stake, 1) })}
+                value={r.mode === 'binary' ? `${live ? 'USDT ' : '$'}${r.stake}` : `${r.lots.toFixed(2)} lots`}
+                onMinus={() => r.mode === 'binary' ? setRobot({ stake: stepValue(STAKE_STEPS, r.stake, -1) }) : setRobot({ lots: Math.max(0.01, Math.round((r.lots - 0.01) * 100) / 100) })}
+                onPlus={() => r.mode === 'binary' ? setRobot({ stake: stepValue(STAKE_STEPS, r.stake, 1) }) : setRobot({ lots: Math.min(100, Math.round((r.lots + 0.01) * 100) / 100) })}
               />
+              {r.mode === 'market' && <p className="mt-1 text-[10px] text-muted-foreground">Estimated required margin: {formatMoney(requiredMargin, 'USDT')}</p>}
             </div>
           </div>
         </div>

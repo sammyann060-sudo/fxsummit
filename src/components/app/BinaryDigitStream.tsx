@@ -96,7 +96,7 @@ export function BinaryDigitStream({
                 'group relative flex min-w-0 flex-col items-center gap-1.5 rounded-xl px-0.5 pb-1 pt-1 transition-colors',
                 onSelectDigit && 'hover:bg-white/5',
                 tickerSelected && outcome === null && 'text-cyan-200',
-                settledSelected && outcome === 'won' && 'text-emerald-300',
+                settledSelected && outcome === 'won' && 'text-blue-300',
                 settledSelected && outcome === 'lost' && 'text-rose-300',
               )}
             >
@@ -109,7 +109,7 @@ export function BinaryDigitStream({
               )}>
                 <svg className="absolute inset-0 size-full -rotate-90" viewBox="0 0 56 56" aria-hidden="true">
                   <circle cx="28" cy="28" r="24" fill="none" stroke="#282b30" strokeWidth="5" />
-                  <circle cx="28" cy="28" r="24" fill="none" stroke={settledSelected ? outcome === 'won' ? '#26c281' : '#ed485b' : tickerSelected ? '#58a8ff' : percentage >= maximum && sample.length ? '#36bfc0' : '#4a4d53'} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${dash} ${circumference - dash}`} className="transition-all duration-300" />
+                  <circle cx="28" cy="28" r="24" fill="none" stroke={settledSelected ? outcome === 'won' ? '#3b82f6' : '#ed485b' : tickerSelected ? '#58a8ff' : percentage >= maximum && sample.length ? '#36bfc0' : '#4a4d53'} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${dash} ${circumference - dash}`} className="transition-all duration-300" />
                 </svg>
                 <span className="relative z-10 text-center leading-tight">
                   <span className="block font-mono text-[16px] font-bold">{value}</span>
@@ -117,7 +117,7 @@ export function BinaryDigitStream({
                 </span>
               </span>
               {tickerSelected && outcome === null && <span aria-hidden="true" className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 text-[11px] font-black text-cyan-300">?</span>}
-              {settledSelected && <span className={cn('text-[9px] font-bold uppercase', outcome === 'won' ? 'text-emerald-300' : 'text-rose-300')}>{outcome}</span>}
+              {settledSelected && <span className={cn('text-[9px] font-bold uppercase', outcome === 'won' ? 'text-blue-300' : 'text-rose-300')}>{outcome}</span>}
             </button>
           );
         })}

@@ -235,7 +235,7 @@ function RobotPage() {
         {!robotEnabled && <p className="mt-3 rounded-lg bg-muted p-3 text-xs leading-5 text-muted-foreground">Automated trading is currently paused by the administrator.</p>}
         <div className="mt-[17px] rounded-[12px] border border-input px-[15px] py-[4px]">
           {[
-            { k: "Status", v: r.running ? "Running" : "Stopped", c: r.running ? "text-success" : "text-muted-foreground" },
+            { k: "Status", v: r.running ? r.paused ? "Paused" : "Running" : "Stopped", c: r.running ? r.paused ? "text-amber-500" : "text-success" : "text-muted-foreground" },
             { k: "Trades", v: String(session.trades), c: "" },
             { k: "Profits", v: formatMoney(session.profits, 'USDT'), c: "text-success" },
             { k: "Losses", v: String(session.losses), c: "text-destructive" },
@@ -260,7 +260,7 @@ function RobotPage() {
 
       <div className="sticky bottom-0 z-10 border-t border-border bg-background px-[12px] pt-[13px] pb-[16px] lg:px-[20px] lg:pb-[18px]">
         <button
-          onClick={() => setRobot({ running: !r.running })}
+          onClick={() => setRobot(r.running ? { running: false, paused: false } : { running: true, paused: false })}
           disabled={!r.running && (!ready || !robotEnabled)}
           className={cn(
             "h-[52px] w-full rounded-full text-[16px] font-bold text-primary-foreground shadow-[0_6px_14px_color-mix(in_oklab,var(--primary)_35%,transparent)]",

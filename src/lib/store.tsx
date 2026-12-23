@@ -59,6 +59,7 @@ function notifyTradeResult(trade: Trade) {
 
 export type RobotConfig = {
   running: boolean;
+  paused: boolean;
   mode: 'market' | 'binary';
   symbol: string;
   stake: number;
@@ -103,7 +104,7 @@ export function freshState(): AppState {
     accountMode: 'demo',
     trades: [],
     theme: "light",
-    robot: { running: false, mode: 'market', symbol: "BTCUSD", stake: 5, lots: 0.01, duration: 5, strategy: "trend", binaryType: 'up_down', barrier: 5, binaryDurationUnit: 't', binaryDurationValue: 1, stopLoss: 10, takeProfit: 200 },
+    robot: { running: false, paused: false, mode: 'market', symbol: "BTCUSD", stake: 5, lots: 0.01, duration: 5, strategy: "trend", binaryType: 'up_down', barrier: 5, binaryDurationUnit: 't', binaryDurationValue: 1, stopLoss: 10, takeProfit: 200 },
   };
 }
 
@@ -137,7 +138,7 @@ const StoreCtx = createContext<Ctx | null>(null);
 
 function mergeSaved(saved: Partial<AppState>): AppState {
   const base = freshState();
-  const robot = { ...base.robot, ...(saved.robot ?? {}), running: false };
+  const robot = { ...base.robot, ...(saved.robot ?? {}), running: false, paused: saved.robot?.paused ?? false };
   if (!SYMBOLS.some((symbol) => symbol.id === robot.symbol)) robot.symbol = 'BTCUSD';
   return { ...base, ...saved, active: 'USDT', userId: saved.userId ?? base.userId, name: saved.name ?? base.name, theme: saved.theme ?? base.theme, robot };
 }
@@ -424,7 +425,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       }
       const robotTrades = cur.accountMode === 'real' ? realTradesRef.current : cur.trades;
-      if (cur.robot.running && !robotTrades.some((t) => t.byRobot && t.status === "active")) {
+      if (cur.robot.running && !cur.robot.paused && !robotTrades.some((t) => t.byRobot && t.status === "active")) {
         const r = cur.robot;
         const last = robotTrades.find((t) => t.byRobot && t.symbol === r.symbol && t.close !== undefined);
         let dir: Direction = Math.random() > 0.5 ? 'buy' : 'sell';
@@ -597,7 +598,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (r.running && !actionAllowed(settingsRef.current, 'robot')) { toast.error('Robot trading is currently paused'); return; }
         const cur = ref.current.robot;
         const startedAt = r.running && !cur.running ? Date.now() : cur.startedAt;
-        commit({ ...ref.current, robot: { ...cur, ...r, ...(startedAt ? { startedAt } : {}) } });
+        commit({ ...ref.current, robot: { ...cur, ...r, ...(r.running && !cur.running ? { paused: false } : {}), ...(!r.running ? { paused: false } : {}), ...(startedAt ? { startedAt } : {}) } });
       },
       reset: () => commit({ ...freshState(), theme: ref.current.theme }),
     }),

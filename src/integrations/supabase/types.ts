@@ -39,9 +39,15 @@ export type Database = {
         Relationships: []
       }
       real_trades: {
-        Row: { id: string; request_id: string; user_id: string; symbol: string; inst_id: string; direction: string; asset: string; stake: number; entry_price: number; entry_price_ts: number; duration_seconds: number; payout_multiplier: number; reserved_profit: number; expires_at: string; status: string; close_price: number | null; close_candle_ts: number | null; payout: number; settled_at: string | null; by_robot: boolean; market_source: string; contract_type: string; barrier: number | null; forced_win: boolean; win_rate_controlled: boolean; created_at: string }
+        Row: { id: string; request_id: string; user_id: string; symbol: string; inst_id: string; direction: string; asset: string; stake: number; entry_price: number; entry_price_ts: number; duration_seconds: number; payout_multiplier: number; reserved_profit: number; expires_at: string; status: string; close_price: number | null; close_candle_ts: number | null; payout: number; settled_at: string | null; by_robot: boolean; market_source: string; contract_type: string; barrier: number | null; binary_duration_unit: string; binary_duration_value: number | null; forced_win: boolean; win_rate_controlled: boolean; created_at: string }
         Insert: { id?: string; request_id: string; user_id: string; symbol: string; inst_id: string; direction: string; asset?: string; stake: number; entry_price: number; entry_price_ts: number; duration_seconds: number; payout_multiplier?: number; reserved_profit: number; expires_at: string; status?: string; close_price?: number | null; close_candle_ts?: number | null; payout?: number; settled_at?: string | null; by_robot?: boolean; market_source?: string; contract_type?: string; barrier?: number | null; forced_win?: boolean; win_rate_controlled?: boolean; created_at?: string }
         Update: { id?: string; request_id?: string; user_id?: string; symbol?: string; inst_id?: string; direction?: string; asset?: string; stake?: number; entry_price?: number; entry_price_ts?: number; duration_seconds?: number; payout_multiplier?: number; reserved_profit?: number; expires_at?: string; status?: string; close_price?: number | null; close_candle_ts?: number | null; payout?: number; settled_at?: string | null; by_robot?: boolean; market_source?: string; contract_type?: string; barrier?: number | null; forced_win?: boolean; win_rate_controlled?: boolean; created_at?: string }
+        Relationships: []
+      }
+      market_positions: {
+        Row: { id: string; user_id: string; symbol: string; direction: string; lots: number; contract_units: number; leverage: number; margin: number; entry_price: number; opened_at: string; status: string; close_price: number | null; pnl: number | null; payout: number; closed_at: string | null }
+        Insert: { id?: string; user_id: string; symbol: string; direction: string; lots: number; contract_units: number; leverage: number; margin: number; entry_price: number; opened_at?: string; status?: string; close_price?: number | null; pnl?: number | null; payout?: number; closed_at?: string | null }
+        Update: { id?: string; user_id?: string; symbol?: string; direction?: string; lots?: number; contract_units?: number; leverage?: number; margin?: number; entry_price?: number; opened_at?: string; status?: string; close_price?: number | null; pnl?: number | null; payout?: number; closed_at?: string | null }
         Relationships: []
       }
       inhouse_market_ticks: {
@@ -327,6 +333,9 @@ export type Database = {
       admin_set_client_wallet_control: { Args: { p_user_id: string; p_field: string; p_enabled: boolean }; Returns: undefined }
       open_real_trade: { Args: { p_user_id: string; p_symbol: string; p_inst_id: string; p_direction: string; p_stake: number; p_duration_seconds: number; p_entry_price: number; p_entry_price_ts: number; p_request_id: string; p_by_robot?: boolean }; Returns: string }
       settle_real_trade: { Args: { p_trade_id: string; p_close_price: number; p_close_candle_ts: number }; Returns: string }
+      set_real_trade_binary_payout: { Args: { p_trade_id: string; p_multiplier: number; p_duration_unit: string; p_duration_value: number }; Returns: undefined }
+      open_market_position: { Args: { p_user_id: string; p_symbol: string; p_direction: string; p_lots: number; p_contract_units: number; p_leverage: number; p_price: number }; Returns: string }
+      close_market_position: { Args: { p_position_id: string; p_price: number }; Returns: { position_id: string; closed_status: string; closed_pnl: number; payout: number; returned_balance: number; closed_price: number }[] }
       advance_inhouse_market: { Args: { p_symbol: string; p_base_price: number; p_volatility: number; p_until?: string }; Returns: { tick_at: string; price: number }[] }
       adjust_real_trading_reserve: { Args: { p_actor_id: string; p_delta: number; p_note: string }; Returns: number }
       has_role: {

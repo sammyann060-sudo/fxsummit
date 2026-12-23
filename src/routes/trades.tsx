@@ -7,9 +7,11 @@ import { pageHead } from "@/components/app/meta";
 import { useStore, useTick, type Trade } from "@/lib/store";
 import { getPrice, hasFreshMarketQuote } from "@/lib/feed";
 import { fmtPrice } from "@/lib/format";
-import { binaryLastDigit, formatDuration, payoutFor } from "@/lib/trading";
+import { binaryLastDigit, formatDuration } from "@/lib/trading";
 import { cn } from "@/lib/utils";
 import { getSymbol } from "@/lib/symbols";
+import { toast } from "sonner";
+import { positionPnl } from "@/lib/position-trading";
 
 export const Route = createFileRoute("/trades")({
   head: () => pageHead("Trades", "Review your demo and live trade activity."),
@@ -71,12 +73,14 @@ function DirTag({ d, label }: { d: Trade["direction"]; label?: string }) {
 }
 
 function ActiveRow({ t }: { t: Trade }) {
+  const { closePosition } = useStore();
   const now = Date.now();
   const left = Math.max(0, Math.ceil((t.expiresAt - now) / 1000));
-  const pct = Math.min(100, ((now - t.openedAt) / (t.expiresAt - t.openedAt)) * 100);
+  const pct = t.positionMode ? 0 : Math.min(100, ((now - t.openedAt) / (t.expiresAt - t.openedAt)) * 100);
   const price = !t.real || hasFreshMarketQuote(t.symbol) ? getPrice(t.symbol) : undefined;
   const digit = price === undefined ? undefined : binaryLastDigit(price);
-  const winning = price === undefined ? null : t.binaryType === 'even_odd'
+  const positionChange = price === undefined || !t.positionMode ? null : positionPnl(t.symbol, t.direction, t.lots ?? 0, t.entry, price);
+  const winning = price === undefined ? null : t.positionMode ? (positionChange ?? 0) >= 0 : t.binaryType === 'even_odd'
     ? digit! % 2 === (t.direction === 'buy' ? 0 : 1)
     : t.binaryType === 'over_under'
       ? (t.barrier ?? 5) > 9 ? t.direction === 'buy' ? price! > (t.barrier ?? t.entry) : price! < (t.barrier ?? t.entry) : t.direction === 'buy' ? digit! > (t.barrier ?? 5) : digit! < (t.barrier ?? 5)
@@ -88,39 +92,37 @@ function ActiveRow({ t }: { t: Trade }) {
         <div className="flex-1">
           <div className="flex items-center gap-[6px] text-[13.5px] font-bold">
             {t.symbol} <DirTag d={t.direction} label={t.binaryType === 'even_odd' ? t.direction === 'buy' ? 'EVEN' : 'ODD' : t.binaryType === 'over_under' ? `${t.direction === 'buy' ? 'OVER' : 'UNDER'} ${t.barrier ?? 5}` : t.binaryType ? t.direction === 'buy' ? 'UP' : 'DOWN' : undefined} />
-            <span className="text-[10px] font-medium text-muted-foreground">{t.real ? getSymbol(t.symbol).category === 'Crypto' ? 'Live · OKX prices' : 'Live · Platform prices' : 'Demo'}</span>
+            <span className="text-[10px] font-medium text-muted-foreground">{t.positionMode ? `${t.lots} lots | ${t.margin?.toFixed(2) ?? t.stake.toFixed(2)} USDT margin` : t.real ? getSymbol(t.symbol).category === "Crypto" ? "Live - OKX prices" : "Live - platform prices" : "Demo"}</span>
             {t.byRobot && <span className="text-[10.5px] font-normal text-muted-foreground">Robot</span>}
           </div>
           <div className="tabular text-[11.5px] text-muted-foreground">
-            Entry {fmtPrice(t.symbol, t.entry)} · Now {price === undefined ? 'Market price unavailable' : fmtPrice(t.symbol, price)}
+            Entry {fmtPrice(t.symbol, t.entry)} | Now {price === undefined ? "Market price unavailable" : fmtPrice(t.symbol, price)}
           </div>
         </div>
         <div className="text-right">
-          <div className="tabular text-[14.5px] font-bold">{formatDuration(left)}</div>
+          <div className="tabular text-[14.5px] font-bold">{t.positionMode ? "Open position" : formatDuration(left)}</div>
           <div className={cn("tabular text-[12px] font-medium", winning === null ? "text-muted-foreground" : winning ? "text-success" : "text-destructive")}>
-            {winning === null ? '—' : winning ? `+USDT ${(payoutFor(t.stake) - t.stake).toFixed(2)}` : `-USDT ${t.stake.toFixed(2)}`}
+            {t.positionMode ? positionChange === null ? "Price unavailable" : `${positionChange >= 0 ? "+" : "-"}USDT ${Math.abs(positionChange).toFixed(2)}` : winning === null ? "Price unavailable" : winning ? `+USDT ${(t.stake * (t.payoutMultiplier ?? 1.7) - t.stake).toFixed(2)}` : `-USDT ${t.stake.toFixed(2)}`}
           </div>
         </div>
       </div>
-      <div className="mt-[9px] h-[4px] overflow-hidden rounded-full bg-muted">
-        <div className="h-full rounded-full bg-primary transition-[width] duration-1000 ease-linear" style={{ width: `${pct}%` }} />
-      </div>
+      {t.positionMode ? <div className="mt-2 flex justify-end"><button onClick={() => void closePosition(t.id).then((error) => error && toast.error(error))} className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-primary-foreground">Close position</button></div> : <div className="mt-[9px] h-[4px] overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-[width] duration-1000 ease-linear" style={{ width: `${pct}%` }} /></div>}
     </div>
   );
 }
 
 function HistoryRow({ t }: { t: Trade }) {
-  const profit = (t.payout ?? 0) - t.stake;
+  const profit = (t.payout ?? 0) - (t.positionMode ? t.margin ?? t.stake : t.stake);
   return (
     <div className="flex items-center gap-[10px] rounded-[14px] border border-border px-[13px] py-[11px]">
       <SymbolIcon symbol={t.symbol} className="size-[29px] text-[10px]" />
       <div className="flex-1">
         <div className="flex items-center gap-[6px] text-[13.5px] font-bold">
           {t.symbol} <DirTag d={t.direction} label={t.binaryType === 'even_odd' ? t.direction === 'buy' ? 'EVEN' : 'ODD' : t.binaryType === 'over_under' ? `${t.direction === 'buy' ? 'OVER' : 'UNDER'} ${t.barrier ?? 5}` : t.binaryType ? t.direction === 'buy' ? 'UP' : 'DOWN' : undefined} />
-          <span className="text-[10px] font-medium text-muted-foreground">{t.real ? getSymbol(t.symbol).category === 'Crypto' ? 'Live · OKX prices' : 'Live · Platform prices' : 'Demo'}</span>
+            <span className="text-[10px] font-medium text-muted-foreground">{t.positionMode ? `${t.lots} lots | ${t.margin?.toFixed(2) ?? t.stake.toFixed(2)} USDT margin` : t.real ? getSymbol(t.symbol).category === "Crypto" ? "Live - OKX prices" : "Live - platform prices" : "Demo"}</span>
         </div>
         <div className="tabular text-[11.5px] text-muted-foreground">
-          {fmtPrice(t.symbol, t.entry)} → {fmtPrice(t.symbol, t.close ?? t.entry)} · {t.account} {t.stake} · {formatDuration(t.duration)}
+          {fmtPrice(t.symbol, t.entry)} to {fmtPrice(t.symbol, t.close ?? t.entry)} | {t.positionMode ? `Margin ${t.margin?.toFixed(2) ?? t.stake.toFixed(2)} USDT` : `${t.account} ${t.stake}`} | {t.positionMode ? "Position" : t.binaryDurationUnit === "m" ? `${t.binaryDurationValue ?? 1} min` : t.binaryDurationUnit === "t" ? `${t.binaryDurationValue ?? 1} ticks` : formatDuration(t.duration)}
         </div>
       </div>
       <div className="text-right">

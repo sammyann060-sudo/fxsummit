@@ -70,6 +70,8 @@ export type RobotConfig = {
   barrier: number;
   binaryDurationUnit: 'm' | 't';
   binaryDurationValue: number;
+  scannerMode: 'entry' | 'pro';
+  recoveryMultiplier: number;
   stopLoss: number;
   takeProfit: number;
   /** When the current (or last) robot session started. */
@@ -104,7 +106,7 @@ export function freshState(): AppState {
     accountMode: 'demo',
     trades: [],
     theme: "light",
-    robot: { running: false, paused: false, mode: 'market', symbol: "BTCUSD", stake: 5, lots: 0.01, duration: 5, strategy: "trend", binaryType: 'up_down', barrier: 5, binaryDurationUnit: 't', binaryDurationValue: 1, stopLoss: 10, takeProfit: 200 },
+    robot: { running: false, paused: false, mode: 'market', symbol: "BTCUSD", stake: 5, lots: 0.01, duration: 5, strategy: "trend", binaryType: 'up_down', barrier: 5, binaryDurationUnit: 't', binaryDurationValue: 1, scannerMode: 'entry', recoveryMultiplier: 2, stopLoss: 10, takeProfit: 200 },
   };
 }
 
@@ -149,11 +151,12 @@ export function robotSession(s: AppState, trades: Trade[] = []) {
   const source = s.accountMode === 'real' ? trades : s.trades;
   const sessionTrades = source.filter((t) => t.byRobot && t.openedAt >= since);
   const done = sessionTrades.filter((t) => t.status !== "active");
+  const wins = done.filter((t) => t.status === 'won').length;
   const profits = round2(done.filter((t) => t.status === "won").reduce((a, t) => a + (t.payout ?? 0) - t.stake, 0));
   const losses = done.filter((t) => t.status === "lost").length;
   const floating = sessionTrades.filter((t) => t.positionMode && t.status === 'active').reduce((sum, t) => sum + positionPnl(t.symbol, t.direction, t.lots ?? 0, t.entry, getQuote(t.symbol).mid), 0);
   const pl = round2(done.reduce((a, t) => a + (t.payout ?? 0) - (t.positionMode ? t.margin ?? t.stake : t.stake), 0) + floating);
-  return { trades: sessionTrades.length, profits, losses, pl };
+  return { trades: sessionTrades.length, wins, profits, losses, pl };
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -427,7 +430,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const robotTrades = cur.accountMode === 'real' ? realTradesRef.current : cur.trades;
       if (cur.robot.running && !cur.robot.paused && !robotTrades.some((t) => t.byRobot && t.status === "active")) {
         const r = cur.robot;
-        const last = robotTrades.find((t) => t.byRobot && t.symbol === r.symbol && t.close !== undefined);
+        const sessionResults = robotTrades.filter((t) => t.byRobot && t.openedAt >= (r.startedAt ?? 0) && t.status !== 'active').sort((a, b) => b.openedAt - a.openedAt);
+        let lossStreak = 0;
+        if (r.scannerMode === 'pro') for (const result of sessionResults) { if (result.status !== 'lost') break; lossStreak += 1; }
+        const recoveryFactor = r.scannerMode === 'pro' ? Math.pow(r.recoveryMultiplier, lossStreak) : 1;
+        const orderStake = round2(r.stake * recoveryFactor);
+        const orderLots = Math.round(r.lots * recoveryFactor * 100) / 100;
+        const last = sessionResults.find((t) => t.symbol === r.symbol && t.close !== undefined);
         let dir: Direction = Math.random() > 0.5 ? 'buy' : 'sell';
         if (r.strategy === 'random') dir = Math.random() > 0.5 ? 'buy' : 'sell';
         else {
@@ -442,12 +451,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (robotSubmitPending.current) return;
           robotSubmitPending.current = true;
           const contractDuration = r.binaryDurationUnit === 'm' ? r.binaryDurationValue * 60 : DURATIONS[0];
-          void requestBinaryQuoteRef.current({ data: { symbol: r.symbol, type: r.binaryType, direction: dir, barrier: r.barrier, amount: r.stake, duration: r.binaryDurationValue } })
+          void requestBinaryQuoteRef.current({ data: { symbol: r.symbol, type: r.binaryType, direction: dir, barrier: r.barrier, amount: orderStake, duration: r.binaryDurationValue } })
             .then(async (payout) => {
               const details = { binaryType: r.binaryType, barrier: r.barrier, payoutMultiplier: payout.multiplier, binaryDurationUnit: r.binaryDurationUnit, binaryDurationValue: r.binaryDurationValue };
               const error = cur.accountMode === 'real'
-                ? await submitRealTradeRef.current({ symbol: r.symbol, direction: dir, stake: r.stake, duration: contractDuration, byRobot: true, marketSource: SYMBOLS.find((item) => item.id === r.symbol)?.category === 'Crypto' ? 'okx' : 'inhouse', ...details })
-                : placeTrade({ symbol: r.symbol, direction: dir, stake: r.stake, duration: contractDuration, byRobot: true, ...details });
+                ? await submitRealTradeRef.current({ symbol: r.symbol, direction: dir, stake: orderStake, duration: contractDuration, byRobot: true, marketSource: SYMBOLS.find((item) => item.id === r.symbol)?.category === 'Crypto' ? 'okx' : 'inhouse', ...details })
+                : placeTrade({ symbol: r.symbol, direction: dir, stake: orderStake, duration: contractDuration, byRobot: true, ...details });
               if (error) {
                 commit({ ...ref.current, robot: { ...ref.current.robot, running: false } });
                 toast.error(`Robot stopped: ${error}`);
@@ -462,7 +471,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
         if (robotSubmitPending.current) return;
         robotSubmitPending.current = true;
-        void openPosition({ symbol: r.symbol, direction: dir, lots: r.lots, byRobot: true })
+        void openPosition({ symbol: r.symbol, direction: dir, lots: orderLots, byRobot: true })
           .then((error) => {
             if (error) {
               commit({ ...ref.current, robot: { ...ref.current.robot, running: false } });

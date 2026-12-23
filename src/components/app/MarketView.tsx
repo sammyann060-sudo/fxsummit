@@ -337,7 +337,7 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
             </a>
           </div>
         </div>
-        {digitMode && !desktop && <div className="min-h-0 flex-1 overflow-y-auto bg-background p-3"><BinaryDigitStream standalone symbol={symbol} price={quote.mid} historyPrices={binaryPriceHistory} active={accountMode === 'demo' || quoteStatus === 'connected'} practice={accountMode === 'demo'} desktop={false} contractType={binaryType} barrier={barrier} trades={accountMode === 'demo' ? state.trades : realTrades} onSelectDigit={setBarrier} /></div>}
+        {digitMode && !desktop && <div className="min-h-0 flex-1 overflow-y-auto bg-background p-3"><BinaryDigitStream standalone symbol={symbol} price={quote.mid} historyPrices={binaryPriceHistory} active={accountMode === 'demo' || quoteStatus === 'connected'} practice={accountMode === 'demo'} desktop={false} contractType={binaryType} barrier={barrier} trades={accountMode === 'demo' ? state.trades : realTrades} onSelectDigit={setBarrier} /><BinaryMobileTransactions trades={accountMode === 'demo' ? state.trades : realTrades} /></div>}
       </div>
 
       {!desktop && (
@@ -356,6 +356,12 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
 
 function Sep() {
   return <span className="mx-[6px] h-[20px] w-px shrink-0 bg-tv-frame" />;
+}
+
+function BinaryMobileTransactions({ trades }: { trades: Trade[] }) {
+  useTick();
+  const binaryTrades = [...trades].filter((trade) => trade.binaryType && trade.binaryType !== 'up_down').sort((a, b) => b.openedAt - a.openedAt).slice(0, 5);
+  return <section className="mx-auto mt-3 w-full max-w-[540px] overflow-hidden rounded-2xl border border-border bg-background shadow-sm"><header className="flex items-center justify-between border-b border-border px-3 py-2.5"><div><h2 className="text-xs font-bold">Binary transactions</h2><p className="text-[9px] text-muted-foreground">Live contracts and recent results</p></div><Link to="/trades" className="text-[10px] font-semibold text-primary">View all</Link></header>{binaryTrades.length ? <div className="divide-y divide-border">{binaryTrades.map((trade) => { const remaining = Math.max(0, Math.ceil((trade.expiresAt - Date.now()) / 1000)); const label = trade.binaryType === 'even_odd' ? trade.direction === 'buy' ? 'EVEN' : 'ODD' : trade.binaryType === 'over_under' ? `${trade.direction === 'buy' ? 'OVER' : 'UNDER'} ${trade.barrier ?? 5}` : trade.binaryType === 'matches_differs' ? `${trade.direction === 'buy' ? 'MATCH' : 'DIFFER'} ${trade.barrier ?? 5}` : trade.direction === 'buy' ? 'RISE' : 'FALL'; const stateLabel = trade.status === 'active' ? `Active · closes in ${remaining}s` : trade.status === 'won' ? `Won · +${Math.max(0, (trade.payout ?? 0) - trade.stake).toFixed(2)} USDT` : trade.status === 'draw' ? `Stake returned · ${(trade.payout ?? trade.stake).toFixed(2)} USDT` : `Lost · ${trade.stake.toFixed(2)} USDT`; return <div key={trade.id} className="flex items-center gap-2.5 px-3 py-2.5"><span className={cn('grid size-8 shrink-0 place-items-center rounded-full text-[8px] font-black text-white', trade.status === 'active' ? 'bg-primary' : trade.status === 'won' ? 'bg-blue-500' : trade.status === 'lost' ? 'bg-destructive' : 'bg-muted-foreground')}>{trade.symbol}</span><div className="min-w-0 flex-1"><div className="truncate text-[11px] font-bold">{label} · {trade.stake.toFixed(2)} USDT</div><div className={cn('mt-0.5 text-[9px] font-semibold', trade.status === 'active' ? 'text-primary' : trade.status === 'won' ? 'text-blue-500' : trade.status === 'lost' ? 'text-destructive' : 'text-muted-foreground')}>{stateLabel}</div></div><span className="shrink-0 text-[9px] text-muted-foreground">{new Date(trade.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>; })}</div> : <p className="px-3 py-5 text-center text-[10px] text-muted-foreground">Your binary transactions will appear here after you place a trade.</p>}</section>;
 }
 
 function RobotTradeControls({ robot, onPause, onResume, onStop, compact = false }: { robot: RobotConfig; onPause: () => void; onResume: () => void; onStop: () => void; compact?: boolean }) {

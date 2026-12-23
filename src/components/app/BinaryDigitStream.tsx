@@ -24,6 +24,9 @@ export function BinaryDigitStream({
   const pricesRef = useRef<number[]>([]);
   const symbolRef = useRef(symbol);
   const [sample, setSample] = useState<number[]>([]);
+  const [digitTrail, setDigitTrail] = useState<{ tradeId: string; digits: number[] } | null>(null);
+  const [resultFlashTradeId, setResultFlashTradeId] = useState<string | null>(null);
+  const lastTrailPrice = useRef<number | null>(null);
   const currentDigit = binaryLastDigit(price);
 
   useEffect(() => {
@@ -54,10 +57,32 @@ export function BinaryDigitStream({
   const relevantTrade = [...trades]
     .filter((trade) => trade.symbol === symbol && trade.binaryType && trade.binaryType !== 'up_down')
     .sort((a, b) => b.openedAt - a.openedAt)[0];
+  const activeDigitTrade = [...trades]
+    .filter((trade) => trade.symbol === symbol && trade.status === 'active' && trade.binaryType && trade.binaryType !== 'up_down')
+    .sort((a, b) => b.openedAt - a.openedAt)[0];
+  useEffect(() => {
+    if (!activeDigitTrade) { setDigitTrail(null); lastTrailPrice.current = null; return; }
+    const initialDigit = binaryLastDigit(activeDigitTrade.entry);
+    setDigitTrail((previous) => previous?.tradeId === activeDigitTrade.id ? previous : { tradeId: activeDigitTrade.id, digits: [initialDigit] });
+    if (lastTrailPrice.current !== price && Number.isFinite(price) && price > 0) {
+      lastTrailPrice.current = price;
+      setDigitTrail((previous) => {
+        const digits = previous?.tradeId === activeDigitTrade.id ? previous.digits : [initialDigit];
+        const next = [...digits, currentDigit].slice(-12);
+        return { tradeId: activeDigitTrade.id, digits: next };
+      });
+    }
+  }, [activeDigitTrade?.id, activeDigitTrade?.entry, price, currentDigit]);
+  useEffect(() => {
+    if (relevantTrade?.status !== 'won' && relevantTrade?.status !== 'lost') return;
+    setResultFlashTradeId(relevantTrade.id);
+    const timer = setTimeout(() => setResultFlashTradeId((id) => id === relevantTrade.id ? null : id), 1800);
+    return () => clearTimeout(timer);
+  }, [relevantTrade?.id, relevantTrade?.status]);
   const tradeDigit = relevantTrade?.status !== 'active' && relevantTrade?.close !== undefined
     ? binaryLastDigit(relevantTrade.close)
     : currentDigit;
-  const outcome = relevantTrade?.status === 'won' || relevantTrade?.status === 'lost' ? relevantTrade.status : null;
+  const outcome = relevantTrade?.id === resultFlashTradeId && (relevantTrade.status === 'won' || relevantTrade.status === 'lost') ? relevantTrade.status : null;
   const hasDigitPick = contractType === 'over_under' || contractType === 'matches_differs';
 
   return (
@@ -95,33 +120,34 @@ export function BinaryDigitStream({
               className={cn(
                 'group relative flex min-w-0 flex-col items-center gap-1.5 rounded-xl px-0.5 pb-1 pt-1 transition-colors',
                 onSelectDigit && 'hover:bg-white/5',
-                tickerSelected && outcome === null && 'text-cyan-200',
+                tickerSelected && 'text-orange-200',
                 settledSelected && outcome === 'won' && 'text-blue-300',
                 settledSelected && outcome === 'lost' && 'text-rose-300',
               )}
             >
               <span className={cn(
                 'relative grid size-[56px] place-items-center rounded-full sm:size-[58px]',
-                tickerSelected && outcome === null && 'ring-1 ring-white/10',
+                tickerSelected && 'outline outline-2 outline-orange-400 outline-offset-2 shadow-[0_0_18px_rgba(251,146,60,.6)]',
                 selectedContractDigit && 'outline outline-1 outline-dashed outline-sky-400/80 outline-offset-1',
                 settledSelected && outcome === 'won' && 'digit-result-win',
                 settledSelected && outcome === 'lost' && 'digit-result-loss',
               )}>
                 <svg className="absolute inset-0 size-full -rotate-90" viewBox="0 0 56 56" aria-hidden="true">
                   <circle cx="28" cy="28" r="24" fill="none" stroke="#282b30" strokeWidth="5" />
-                  <circle cx="28" cy="28" r="24" fill="none" stroke={settledSelected ? outcome === 'won' ? '#3b82f6' : '#ed485b' : tickerSelected ? '#58a8ff' : percentage >= maximum && sample.length ? '#36bfc0' : '#4a4d53'} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${dash} ${circumference - dash}`} className="transition-all duration-300" />
+                  <circle cx="28" cy="28" r="24" fill="none" stroke={settledSelected && outcome ? outcome === 'won' ? '#3b82f6' : '#ed485b' : tickerSelected ? '#fb923c' : percentage >= maximum && sample.length ? '#36bfc0' : '#4a4d53'} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${dash} ${circumference - dash}`} className="transition-all duration-300" />
                 </svg>
                 <span className="relative z-10 text-center leading-tight">
                   <span className="block font-mono text-[16px] font-bold">{value}</span>
                   <span className="block font-mono text-[9px] tabular-nums text-white/75">{sample.length ? `${percentage.toFixed(1)}%` : '--'}</span>
                 </span>
               </span>
-              {tickerSelected && outcome === null && <span aria-hidden="true" className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 text-[11px] font-black text-cyan-300">?</span>}
+              {tickerSelected && <span aria-hidden="true" className="absolute -top-2 left-1/2 -translate-x-1/2 text-[12px] font-black leading-none text-orange-400">▼</span>}
               {settledSelected && <span className={cn('text-[9px] font-bold uppercase', outcome === 'won' ? 'text-blue-300' : 'text-rose-300')}>{outcome}</span>}
             </button>
           );
         })}
       </div>
+      {standalone && activeDigitTrade && <div className="mt-3 rounded-xl border border-orange-400/30 bg-[#17191d] px-3 py-2.5"><div className="flex items-center justify-between gap-2"><span className="text-[9px] font-bold tracking-wider text-orange-300">LIVE CONTRACT TICKS</span><span className="text-[9px] text-white/55">{activeDigitTrade.binaryDurationValue ?? 1} {activeDigitTrade.binaryDurationUnit === 't' ? 'tick expiry' : 'minute expiry'}</span></div><div className="mt-2 flex flex-wrap items-center gap-1.5">{digitTrail?.digits.map((digit, index) => <span key={`${activeDigitTrade.id}-${index}`} className={cn('grid size-7 place-items-center rounded-full border font-mono text-xs font-bold', index === (digitTrail?.digits.length ?? 0) - 1 ? 'border-orange-400 bg-orange-400/15 text-orange-300 shadow-[0_0_10px_rgba(251,146,60,.35)]' : 'border-white/10 bg-white/5 text-white/75')}>{digit}</span>)}</div><p className="mt-1.5 text-[9px] text-white/50">Orange tracks the latest digit; the contract result briefly flashes on its final digit at settlement.</p></div>}
       {standalone && <p className="mt-3 text-center text-[10px] text-white/55">{hasDigitPick ? `Tap a digit to select ${contractType === 'matches_differs' ? 'match' : 'over/under'} barrier ${barrier}.` : 'The marker follows the current market tick.'}</p>}
     </section>
   );

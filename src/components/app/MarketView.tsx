@@ -137,21 +137,22 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
     setTool(tool === t && t !== "cross" ? "cross" : t);
   };
 
-  if (binary && scannerPage) return <BinaryScannerPage
+  if (scannerPage) return <MarketScannerPage
+    binary={binary}
     symbol={symbol}
     prices={binaryPriceHistory}
     price={quote.mid}
     binaryType={binaryType}
     barrier={barrier}
     practice={accountMode === 'demo'}
-    running={state.robot.running && state.robot.mode === 'binary'}
+    running={state.robot.running && state.robot.mode === (binary ? 'binary' : 'market')}
     paused={state.robot.paused}
     robot={state.robot}
     trades={accountMode === 'demo' ? state.trades : realTrades}
     onSelectDigit={setBarrier}
     onBack={() => setScannerPage(false)}
     onStart={(strategy) => {
-      setRobot({ running: true, paused: false, mode: 'binary', symbol, binaryType, barrier, strategy, binaryDurationUnit: binaryType === 'up_down' ? 'm' : 't', binaryDurationValue: binaryType === 'up_down' ? 1 : 5 });
+      setRobot({ running: true, paused: false, mode: binary ? 'binary' : 'market', symbol, binaryType, barrier, strategy, binaryDurationUnit: binaryType === 'up_down' ? 'm' : 't', binaryDurationValue: binaryType === 'up_down' ? 1 : 5 });
       setScannerPage(false);
     }}
     onPause={() => setRobot({ paused: true })}
@@ -289,7 +290,7 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
           {/* Chart pane */}
           <div className="relative min-w-0 flex-1 overflow-hidden rounded-l-[5px] bg-background">
             <ClientOnly fallback={<div className="absolute inset-0 animate-pulse bg-muted" />}>
-              <PriceChart desktop={desktop} symbol={symbol} timeframe={tf} kind={kind} theme={state.theme} trades={accountMode === 'demo' ? state.trades : realTrades} indicators={indicators} onApi={onApi} onPriceHistory={binary ? setBinaryPriceHistory : undefined} practice={accountMode === 'demo'} marketSource={marketSource} />
+              <PriceChart desktop={desktop} symbol={symbol} timeframe={tf} kind={kind} theme={state.theme} trades={accountMode === 'demo' ? state.trades : realTrades} indicators={indicators} onApi={onApi} onPriceHistory={setBinaryPriceHistory} practice={accountMode === 'demo'} marketSource={marketSource} />
               {binary && binaryType !== 'up_down' && <BinaryDigitStream symbol={symbol} price={quote.mid} historyPrices={binaryPriceHistory} active={accountMode === 'demo' || quoteStatus === 'connected'} practice={accountMode === 'demo'} desktop={desktop} contractType={binaryType} barrier={barrier} trades={accountMode === 'demo' ? state.trades : realTrades} onSelectDigit={setBarrier} />}
               <TradeActivityDock trades={accountMode === 'demo' ? state.trades : realTrades} desktop={desktop} />
               <ChartDrawings
@@ -345,7 +346,7 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
       {overlay}
     </div>
     {desktop && <ManualTrade symbol={symbol} marketSource={marketSource} binary={binary} binaryType={binaryType} setBinaryType={setBinaryType} barrier={barrier} setBarrier={setBarrier} robot={state.robot} onPause={() => setRobot({ paused: true })} onResume={() => setRobot({ running: true, paused: false })} onStop={() => setRobot({ running: false, paused: false })} onOpenScanner={() => setScannerPage(true)} />}
-    {binary && (!state.robot.running || state.robot.mode !== 'binary') && <button onClick={() => setScannerPage(true)} aria-label="Open AI scanner" className="fixed bottom-[88px] right-3 z-40 grid size-14 place-items-center rounded-full border-2 border-white/80 bg-gradient-to-br from-violet-500 to-blue-600 text-sm font-black text-white shadow-[0_5px_20px_rgba(72,70,220,.45)] ring-1 ring-violet-300/60 sm:right-5 md:absolute md:bottom-5 md:right-5">AI</button>}
+    {(!state.robot.running || state.robot.mode !== (binary ? 'binary' : 'market')) && <button onClick={() => setScannerPage(true)} aria-label="Open AI scanner" className="fixed bottom-[88px] right-3 z-40 grid size-14 place-items-center rounded-full border-2 border-white/80 bg-gradient-to-br from-violet-500 to-blue-600 text-sm font-black text-white shadow-[0_5px_20px_rgba(72,70,220,.45)] ring-1 ring-violet-300/60 sm:right-5 md:absolute md:bottom-5 md:right-5">AI</button>}
     </div>
   );
 }
@@ -357,14 +358,14 @@ function Sep() {
 function RobotTradeControls({ robot, onPause, onResume, onStop, compact = false }: { robot: RobotConfig; onPause: () => void; onResume: () => void; onStop: () => void; compact?: boolean }) {
   return <div className={cn('rounded-xl border border-primary/30 bg-background', compact ? 'px-3 py-2.5' : 'p-4')}>
     <div className="flex items-center justify-between gap-3">
-      <div className="min-w-0"><div className="flex items-center gap-2 text-xs font-bold"><span className={cn('size-2 rounded-full', robot.paused ? 'bg-amber-400' : 'animate-pulse bg-emerald-500')} />{robot.paused ? 'Auto trading paused' : 'Auto trading active'}</div><p className="mt-1 truncate text-[10px] text-muted-foreground">{robot.symbol} · {robot.binaryType.replace('_', ' / ')} · {robot.strategy} strategy</p></div>
+      <div className="min-w-0"><div className="flex items-center gap-2 text-xs font-bold"><span className={cn('size-2 rounded-full', robot.paused ? 'bg-amber-400' : 'animate-pulse bg-emerald-500')} />{robot.paused ? 'Auto trading paused' : 'Auto trading active'}</div><p className="mt-1 truncate text-[10px] text-muted-foreground">{robot.symbol} · {robot.mode === 'binary' ? robot.binaryType.replace('_', ' / ') : `${robot.lots.toFixed(2)} lots`} · {robot.strategy} strategy</p></div>
       <div className="flex shrink-0 gap-2">{robot.paused ? <button onClick={onResume} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground"><Play className="size-3.5" /> Resume</button> : <button onClick={onPause} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold"><Pause className="size-3.5" /> Pause</button>}<button onClick={onStop} className="h-9 rounded-lg bg-destructive px-3 text-xs font-bold text-destructive-foreground">Stop</button></div>
     </div>
-    {!compact && <p className="mt-2 text-[10px] leading-4 text-muted-foreground">Pausing or stopping prevents new orders. An open contract will settle at expiry.</p>}
+    {!compact && <p className="mt-2 text-[10px] leading-4 text-muted-foreground">Pausing or stopping prevents new orders. An open binary contract settles at expiry; an open market position remains available to close from Trade Activity.</p>}
   </div>;
 }
 
-function BinaryScannerPage({ symbol, prices, price, binaryType, barrier, practice, running, paused, robot, trades, onSelectDigit, onBack, onStart, onPause, onResume, onStop }: { symbol: string; prices: number[]; price: number; binaryType: BinaryContractType; barrier: number; practice: boolean; running: boolean; paused: boolean; robot: RobotConfig; trades: Trade[]; onSelectDigit: (digit: number) => void; onBack: () => void; onStart: (strategy: RobotConfig['strategy']) => void; onPause: () => void; onResume: () => void; onStop: () => void }) {
+function MarketScannerPage({ binary, symbol, prices, price, binaryType, barrier, practice, running, paused, robot, trades, onSelectDigit, onBack, onStart, onPause, onResume, onStop }: { binary: boolean; symbol: string; prices: number[]; price: number; binaryType: BinaryContractType; barrier: number; practice: boolean; running: boolean; paused: boolean; robot: RobotConfig; trades: Trade[]; onSelectDigit: (digit: number) => void; onBack: () => void; onStart: (strategy: RobotConfig['strategy']) => void; onPause: () => void; onResume: () => void; onStop: () => void }) {
   const [scanResult, setScanResult] = useState<{ trend: number; reverse: number; strategy: RobotConfig['strategy']; direction: 'bullish' | 'bearish' } | null>(null);
   const [scanning, setScanning] = useState(false);
   const scan = () => {
@@ -377,12 +378,12 @@ function BinaryScannerPage({ symbol, prices, price, binaryType, barrier, practic
     setScanning(false);
   };
   return <main className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4"><button onClick={onBack} aria-label="Back to Binary" className="grid size-9 place-items-center rounded-full hover:bg-muted"><ArrowLeft className="size-5" /></button><div className="min-w-0 flex-1"><h1 className="text-base font-bold">AI Market Scanner</h1><p className="truncate text-[10px] text-muted-foreground">Rules based analysis · {practice ? 'Demo prices' : 'Live prices'}</p></div><span className="rounded-full bg-violet-500/10 px-2.5 py-1 text-[10px] font-bold text-violet-600">SCANNER</span></header>
+    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4"><button onClick={onBack} aria-label={`Back to ${binary ? 'Binary' : 'Markets'}`} className="grid size-9 place-items-center rounded-full hover:bg-muted"><ArrowLeft className="size-5" /></button><div className="min-w-0 flex-1"><h1 className="text-base font-bold">{binary ? 'Binary' : 'Markets'} AI Scanner</h1><p className="truncate text-[10px] text-muted-foreground">Rules based analysis · {practice ? 'Demo prices' : 'Live prices'}</p></div><span className="rounded-full bg-violet-500/10 px-2.5 py-1 text-[10px] font-bold text-violet-600">SCANNER</span></header>
     <div className="min-h-0 flex-1 overflow-y-auto"><div className="mx-auto max-w-3xl space-y-4 px-4 py-4 sm:px-6">
-      <section className="rounded-2xl border border-border bg-card p-4"><div className="flex items-start justify-between gap-3"><div><h2 className="text-sm font-bold">Scan configuration</h2><p className="mt-1 text-[11px] text-muted-foreground">Review the instrument and contract settings before scanning.</p></div><span className="rounded-full bg-success-soft px-2 py-1 text-[9px] font-bold text-success">{symbol}</span></div><div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{[
-        ['Contract', binaryType === 'up_down' ? 'Rise / Fall' : binaryType.replace('_', ' / ')], ['Digit barrier', ['over_under', 'matches_differs'].includes(binaryType) ? String(barrier) : 'Not used'], ['Expiry', binaryType === 'up_down' ? '1 minute' : '5 ticks'], ['Stake per trade', `${robot.stake.toFixed(2)} USDT`], ['Current quote', price.toFixed(3)], ['Tick history', `${prices.length.toLocaleString()} ticks`], ['Account', practice ? 'Demo' : 'Live'], ['Risk limits', `-${robot.stopLoss} / +${robot.takeProfit} USDT`],
+      <section className="rounded-2xl border border-border bg-card p-4"><div className="flex items-start justify-between gap-3"><div><h2 className="text-sm font-bold">Scan configuration</h2><p className="mt-1 text-[11px] text-muted-foreground">Review the instrument and order settings before scanning.</p></div><span className="rounded-full bg-success-soft px-2 py-1 text-[9px] font-bold text-success">{symbol}</span></div><div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{[
+        ['Market mode', binary ? 'Binary contract' : 'Market position'], ...(binary ? [['Contract', binaryType === 'up_down' ? 'Rise / Fall' : binaryType.replace('_', ' / ')], ['Digit barrier', ['over_under', 'matches_differs'].includes(binaryType) ? String(barrier) : 'Not used'], ['Expiry', binaryType === 'up_down' ? '1 minute' : '5 ticks'], ['Stake per trade', `${robot.stake.toFixed(2)} USDT`]] : [['Lot size', `${robot.lots.toFixed(2)} lots`], ['Est. margin', `${positionMargin(symbol, price, robot.lots).toFixed(2)} USDT`], ['Position', 'Open until closed']]), ['Current quote', price.toFixed(3)], ['Price history', `${prices.length.toLocaleString()} samples`], ['Account', practice ? 'Demo' : 'Live'], ['Risk limits', `-${robot.stopLoss} / +${robot.takeProfit} USDT`],
       ].map(([label, value]) => <div key={label} className="rounded-xl bg-muted/50 px-3 py-2"><div className="text-[9px] uppercase tracking-wide text-muted-foreground">{label}</div><div className="mt-1 truncate text-xs font-semibold">{value}</div></div>)}</div></section>
-      <BinaryDigitStream standalone symbol={symbol} price={price} historyPrices={prices} active={prices.length > 0} practice={practice} desktop={false} contractType={binaryType} barrier={barrier} trades={trades} onSelectDigit={onSelectDigit} />
+      {binary && <BinaryDigitStream standalone symbol={symbol} price={price} historyPrices={prices} active={prices.length > 0} practice={practice} desktop={false} contractType={binaryType} barrier={barrier} trades={trades} onSelectDigit={onSelectDigit} />}
       {scanResult && <section className="rounded-2xl border border-border p-4"><h2 className="text-sm font-bold">Scan results</h2><p className="mt-1 text-[11px] text-muted-foreground">Compared trend-following and reversal rules against {prices.length.toLocaleString()} recent ticks.</p><div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-xl bg-muted/50 p-3"><div className="text-[10px] text-muted-foreground">Trend rule score</div><div className="mt-1 text-lg font-bold">{scanResult.trend}%</div></div><div className="rounded-xl bg-muted/50 p-3"><div className="text-[10px] text-muted-foreground">Reversal rule score</div><div className="mt-1 text-lg font-bold">{scanResult.reverse}%</div></div></div><div className="mt-3 flex items-center justify-between rounded-xl border border-border px-3 py-2 text-xs"><span>Current direction</span><b className={scanResult.direction === 'bullish' ? 'text-blue-500' : 'text-red-500'}>{scanResult.direction.toUpperCase()}</b></div><div className="mt-2 flex items-center justify-between rounded-xl border border-border px-3 py-2 text-xs"><span>Selected strategy</span><b>{scanResult.strategy === 'trend' ? 'Trend following' : 'Reversal strategy'}</b></div></section>}
       <p className="rounded-xl bg-muted/50 p-3 text-[10px] leading-4 text-muted-foreground">This scanner compares configured rules with recent prices. It is not connected to an external AI service, and past results do not predict future outcomes.</p>
     </div></div>
@@ -674,7 +675,7 @@ function TradePanel({ symbol, marketSource, binary = false, binaryType, setBinar
   const labels = binary ? binaryType === 'even_odd' ? ['EVEN', 'ODD'] : binaryType === 'over_under' ? [`OVER ${barrier}`, `UNDER ${barrier}`] : binaryType === 'matches_differs' ? [`MATCH ${barrier}`, `DIFFER ${barrier}`] : ['UP', 'DOWN'] : ['SELL', 'BUY'];
   const settlementType = binary ? binaryType : undefined;
   const binaryReady = !binary || Boolean(buyQuote.quote && sellQuote.quote);
-  if (binary && robot.running && robot.mode === 'binary') return <div className="shrink-0 border-t border-border bg-background px-[13px] py-2"><RobotTradeControls robot={robot} onPause={onPause} onResume={onResume} onStop={onStop} compact /></div>;
+  if (robot.running && robot.mode === (binary ? 'binary' : 'market')) return <div className="shrink-0 border-t border-border bg-background px-[13px] py-2"><RobotTradeControls robot={robot} onPause={onPause} onResume={onResume} onStop={onStop} compact /></div>;
 
   return (
     <div className="shrink-0 border-t border-border px-[13px] pb-[8.5px] pt-[8px]">
@@ -694,7 +695,7 @@ function TradePanel({ symbol, marketSource, binary = false, binaryType, setBinar
         <TradeButton variant="buy" label={labels[0]!} price={binary ? buyQuote.quote ? `${buyQuote.quote.payout.toFixed(2)}` : '...' : t.real && !hasFreshMarketQuote(symbol) ? "?" : q.ask.toFixed(d)} disabled={!t.canTrade || !binaryReady} onClick={() => void t.trade("buy", settlementType, barrier, binary ? buyQuote.quote?.multiplier : undefined, t.duration)} />
       </div>
       {t.disabledReason && <TradeGateNotice message={t.disabledReason} fundingRequired={t.insufficientBalance} compact />}
-      {binary && <button onClick={onOpenScanner} className="mt-2 h-8 w-full rounded-lg border border-violet-500/30 text-[10px] font-semibold text-violet-600">Open full-page AI scanner</button>}
+      <button onClick={onOpenScanner} className="mt-2 h-8 w-full rounded-lg border border-violet-500/30 text-[10px] font-semibold text-violet-600">Open full-page AI scanner</button>
     </div>
   );
 }
@@ -784,7 +785,7 @@ function ManualTrade({ symbol, marketSource, binary = false, binaryType, setBina
   const binaryReady = !binary || Boolean(buyQuote.quote && sellQuote.quote);
   const labels = binary ? binaryType === 'even_odd' ? ['EVEN', 'ODD'] : binaryType === 'over_under' ? [`OVER ${barrier}`, `UNDER ${barrier}`] : binaryType === 'matches_differs' ? [`MATCH ${barrier}`, `DIFFER ${barrier}`] : ['UP', 'DOWN'] : ['SELL', 'BUY'];
   const settlementType = binary ? binaryType : undefined;
-  if (binary && robot.running && robot.mode === 'binary') return <aside aria-label="Automated binary trade controls" className="flex w-[262px] shrink-0 flex-col border-l border-border bg-background px-[13px] pt-[11px]"><h2 className="text-[17px] font-bold">Auto trading</h2><div className="mt-3"><RobotTradeControls robot={robot} onPause={onPause} onResume={onResume} onStop={onStop} /></div></aside>;
+  if (robot.running && robot.mode === (binary ? 'binary' : 'market')) return <aside aria-label="Automated trade controls" className="flex w-[262px] shrink-0 flex-col border-l border-border bg-background px-[13px] pt-[11px]"><h2 className="text-[17px] font-bold">Auto trading</h2><div className="mt-3"><RobotTradeControls robot={robot} onPause={onPause} onResume={onResume} onStop={onStop} /></div></aside>;
   return (
     <aside aria-label="Manual trade" className="flex w-[262px] shrink-0 flex-col overflow-y-auto border-l border-border bg-background px-[15px] pt-[11px]">
       <h2 className="text-[17px] font-bold leading-[22px]">Manual trade</h2>
@@ -802,7 +803,7 @@ function ManualTrade({ symbol, marketSource, binary = false, binaryType, setBina
         <BigTradeButton variant="buy" label={labels[0]} price={binary ? buyQuote.quote ? `${buyQuote.quote.payout.toFixed(2)} USDT` : 'Quote...' : t.real && !hasFreshMarketQuote(symbol) ? "?" : q.ask.toFixed(d)} disabled={!t.canTrade || !binaryReady} onClick={() => void t.trade("buy", settlementType, barrier, buyQuote.quote?.multiplier, t.duration)} />
       </div>
       {t.disabledReason && <TradeGateNotice message={t.disabledReason} fundingRequired={t.insufficientBalance} />}
-      {binary && <button onClick={onOpenScanner} className="mt-3 h-10 w-full rounded-lg border border-violet-500/30 text-xs font-semibold text-violet-600">Open full-page AI scanner</button>}
+      <button onClick={onOpenScanner} className="mt-3 h-10 w-full rounded-lg border border-violet-500/30 text-xs font-semibold text-violet-600">Open full-page AI scanner</button>
       <p className="mt-[14px] px-[4px] text-[11px] leading-[16px] text-muted-foreground">Crypto contracts use OKX prices. Other listed markets use platform generated prices. These are platform contracts, not exchange orders.</p>
     </aside>
   );

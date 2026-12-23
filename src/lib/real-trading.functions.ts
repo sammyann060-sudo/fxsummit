@@ -3,7 +3,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import type { Database } from '@/integrations/supabase/types';
-import { requireStaff } from './admin-session.server';
+import { requireStaff, staffRoles, verifiedSessionId } from './admin-session.server';
 import { SYMBOLS } from './symbols';
 
 function serviceDatabase() {
@@ -187,7 +187,9 @@ export const settleDueRealTrades = createServerFn({ method: 'POST' }).middleware
 });
 
 export const getRealTradingAdmin = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
-  await requireStaff(context.supabase, context.userId, context.claims, true);
+  verifiedSessionId(context.claims);
+  const roles = await staffRoles(context.supabase, context.userId);
+  if (!roles.includes('admin')) throw new Error('Admin access required');
   const [reserve, ledger] = await Promise.all([
     context.supabase.from('real_trading_reserves').select('*').eq('asset', 'USDT').single(),
     context.supabase.from('real_trading_reserve_ledger').select('*').order('created_at', { ascending: false }).limit(20),

@@ -1,13 +1,13 @@
 ﻿import { ClientOnly, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, Plus } from "lucide-react";
+import { Check, ChevronDown, Clock3, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PriceChart, type ChartApi, type ChartKind, type Indicators } from "@/components/app/PriceChart";
 import { ChartDrawings, type Drawing, type Tool } from "@/components/app/ChartDrawings";
 import { AccountIcon, ChartTypeIcons, SymbolIcon, TVMark, ToolIcons, ToolbarIcons } from "@/components/app/icons";
-import { useStore, useTick } from "@/lib/store";
+import { useStore, useTick, type Trade } from "@/lib/store";
 import { clearMarketQuote, getQuote, hasFreshMarketQuote, setMarketQuote } from "@/lib/feed";
 import { getInhouseMarketQuote } from "@/lib/real-trading.functions";
 import { getSymbol } from "@/lib/symbols";
@@ -38,7 +38,7 @@ const CHART_TYPES: { k: ChartKind; label: string }[] = [
   { k: "baseline", label: "Baseline" },
 ];
 const FAV_TYPES: ChartKind[] = ["bars", "candles", "area"];
-const EMOJIS = ["ðŸ˜€", "ðŸ˜Ž", "ðŸš€", "ðŸ”¥", "ðŸ’°", "ðŸ“ˆ", "ðŸ“‰", "âš ï¸", "âœ…", "âŒ", "â­", "ðŸŽ¯"];
+const EMOJIS = ["😀", "😎", "🚀", "🔥", "💰", "📈", "📉", "⚠️", "✅", "❌", "⭐", "🎯"];
 
 export function MarketView({ desktop = false, overlay, binary = false }: { desktop?: boolean; overlay?: ReactNode; binary?: boolean }) {
   useTick();
@@ -52,7 +52,7 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
   const [drawings, setDrawingsMap] = useState<Record<string, Drawing[]>>({});
   const [magnet, setMagnet] = useState(false);
   const [hidden, setHidden] = useState(false);
-  const [emoji, setEmoji] = useState("ðŸ˜€");
+  const [emoji, setEmoji] = useState("😀");
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [full, setFull] = useState(false);
   const [quoteStatus, setQuoteStatus] = useState<'idle' | 'connecting' | 'connected' | 'error'>('idle');
@@ -239,8 +239,9 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
           {/* Chart pane */}
           <div className="relative min-w-0 flex-1 overflow-hidden rounded-l-[5px] bg-background">
             <ClientOnly fallback={<div className="absolute inset-0 animate-pulse bg-muted" />}>
-              <PriceChart desktop={desktop} symbol={symbol} timeframe={tf} kind={kind} theme={state.theme} trades={[...state.trades, ...realTrades]} indicators={indicators} onApi={onApi} onPriceHistory={binary ? setBinaryPriceHistory : undefined} practice={accountMode === 'demo'} marketSource={marketSource} />
+              <PriceChart desktop={desktop} symbol={symbol} timeframe={tf} kind={kind} theme={state.theme} trades={accountMode === 'demo' ? state.trades : realTrades} indicators={indicators} onApi={onApi} onPriceHistory={binary ? setBinaryPriceHistory : undefined} practice={accountMode === 'demo'} marketSource={marketSource} />
               {binary && <BinaryDigitStream symbol={symbol} price={quote.mid} historyPrices={binaryPriceHistory} active={accountMode === 'demo' || quoteStatus === 'connected'} practice={accountMode === 'demo'} desktop={desktop} />}
+              <TradeActivityDock trades={accountMode === 'demo' ? state.trades : realTrades} desktop={desktop} />
               <ChartDrawings
                 api={api}
                 tool={tool}
@@ -343,9 +344,33 @@ function ActiveChip() {
       to="/trades"
       className="absolute bottom-[34px] left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-primary px-3 py-1 text-[11px] font-medium text-primary-foreground shadow"
     >
-      {active.length} active Â· {formatDuration(next)}
+      {active.length} active · {formatDuration(next)}
     </Link>
   );
+}
+
+function TradeActivityDock({ trades, desktop }: { trades: Trade[]; desktop: boolean }) {
+  const [open, setOpen] = useState(false);
+  const active = trades.filter((trade) => trade.status === 'active').sort((a, b) => a.expiresAt - b.expiresAt);
+  const recent = [...trades].filter((trade) => trade.status !== 'active').sort((a, b) => b.openedAt - a.openedAt).slice(0, 5);
+  const visible = [...active, ...recent].slice(0, 8);
+  const location = desktop ? 'left-0 top-1/2 -translate-y-1/2' : 'bottom-[74px] left-2';
+  return <div className={cn('pointer-events-auto absolute z-30', location)}>
+    {open && <section className={cn('absolute overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl', desktop ? 'left-0 top-1/2 mb-0 w-[min(285px,calc(100vw-120px))] -translate-y-1/2' : 'bottom-12 left-0 w-[min(320px,calc(100vw-16px))]')} aria-label="Trade activity">
+      <header className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5"><div><h2 className="text-sm font-bold">Trade activity</h2><p className="text-[10px] text-muted-foreground">{active.length ? `${active.length} open` : 'Recent results'}</p></div><div className="flex items-center gap-1"><Link to="/trades" className="rounded-md px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/10">All trades</Link><button type="button" aria-label="Close trade activity" onClick={() => setOpen(false)} className="grid size-7 place-items-center rounded-md hover:bg-muted"><X className="size-4"/></button></div></header>
+      <div className="max-h-[min(60vh,400px)] divide-y divide-border overflow-y-auto">
+        {!visible.length ? <p className="px-3 py-6 text-center text-xs text-muted-foreground">Your placed trades will appear here.</p> : visible.map((trade) => {
+          const remaining = Math.max(0, Math.ceil((trade.expiresAt - Date.now()) / 1000));
+          const resultText = trade.status === 'active' ? `Closes in ${remaining}s` : trade.status === 'won' ? `Won · +${Number(trade.payout ?? 0).toFixed(2)} USDT` : trade.status === 'draw' ? `Returned · ${Number(trade.payout ?? trade.stake).toFixed(2)} USDT` : `Lost · ${Number(trade.stake).toFixed(2)} USDT`;
+          const tone = trade.status === 'active' ? 'text-primary' : trade.status === 'won' ? 'text-success' : trade.status === 'draw' ? 'text-muted-foreground' : 'text-destructive';
+          return <article key={trade.id} className="flex items-center gap-2.5 px-3 py-2.5"><span className={cn('grid size-8 shrink-0 place-items-center rounded-full text-[10px] font-extrabold text-white', trade.direction === 'buy' ? 'bg-success' : 'bg-destructive')}>{trade.direction === 'buy' ? 'UP' : 'DOWN'}</span><div className="min-w-0 flex-1"><p className="truncate text-xs font-bold">{trade.symbol} · {Number(trade.stake).toFixed(2)} USDT</p><p className={cn('mt-0.5 text-[10px] font-semibold', tone)}>{resultText}</p></div>{trade.status === 'active' && <Clock3 className="size-3.5 shrink-0 text-muted-foreground"/>}</article>;
+        })}
+      </div>
+    </section>}
+    <button type="button" aria-expanded={open} aria-label={open ? 'Hide trade activity' : `Show trade activity${active.length ? `, ${active.length} active` : ''}`} onClick={() => setOpen((value) => !value)} className={cn('flex items-center gap-1.5 border border-border bg-popover/95 px-2.5 py-2 text-xs font-bold text-foreground shadow-lg backdrop-blur hover:bg-muted', desktop ? 'rounded-r-lg' : 'rounded-full')}>
+      <Clock3 className="size-4 text-primary"/><span>{desktop ? 'Trades' : 'Activity'}</span>{active.length > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] leading-5 text-primary-foreground">{active.length}</span>}
+    </button>
+  </div>;
 }
 
 function ChartLegend({ symbol, marketSource }: { symbol: string; marketSource: 'okx' | 'inhouse' }) {
@@ -362,11 +387,11 @@ function ChartLegend({ symbol, marketSource }: { symbol: string; marketSource: '
           <span className="grid w-[24px] place-items-center bg-status-open">
             <span className="size-[8.5px] rounded-full bg-status-open-dot" />
           </span>
-          <span className="grid w-[24px] place-items-center bg-status-delay text-[15px] font-bold leading-none text-status-delay-fg">â‰ˆ</span>
+          <span className="grid w-[24px] place-items-center bg-status-delay text-[15px] font-bold leading-none text-status-delay-fg">≈</span>
         </span>
       </div>
       <div className={cn("tabular mt-[4px] whitespace-nowrap text-[13.5px] leading-[18px] md:mt-0 md:text-[14.5px]", up ? "text-candle-up" : "text-candle-down")}>
-        {Number.isFinite(q.mid) ? <>{fmtPrice(symbol, q.mid, 1)}&nbsp; {up ? "+" : "âˆ’"}{fmtPrice(symbol, Math.abs(q.change), 1)} ({up ? "+" : "âˆ’"}{Math.abs(q.changePct).toFixed(2)}%)</> : 'Waiting for live price'}
+        {Number.isFinite(q.mid) ? <>{fmtPrice(symbol, q.mid, 1)}&nbsp; {up ? "+" : "−"}{fmtPrice(symbol, Math.abs(q.change), 1)} ({up ? "+" : "−"}{Math.abs(q.changePct).toFixed(2)}%)</> : 'Waiting for live price'}
       </div>
     </div>
   );
@@ -447,7 +472,6 @@ function useTicket(symbol: string, marketSource: 'okx' | 'inhouse') {
     if (!real) {
       const error = placeTrade({ symbol, direction, stake, duration, ...(binaryType ? { binaryType, barrier } : {}) });
       if (error) toast.error(error);
-      else toast(`${direction.toUpperCase()} ${symbol} Â· ${formatMoney(stake, state.active)} Â· ${formatDuration(duration)} Â· demo market`, { duration: 1800 });
       return;
     }
     if (!realSettings.enabled) { toast.error('Live account trading is currently paused by the administrator'); return; }
@@ -456,7 +480,6 @@ function useTicket(symbol: string, marketSource: 'okx' | 'inhouse') {
     if (stake > realBalance) { toast.error('Insufficient available USDT balance'); return; }
     const error = await submitRealTrade({ symbol, direction, stake, duration, marketSource, ...(binaryType ? { binaryType, barrier } : {}) });
     if (error) toast.error(error);
-    else toast.success(`${direction.toUpperCase()} ${symbol} Â· ${stake} USDT Â· ${formatDuration(duration)} Â· ${marketSource === 'okx' ? 'OKX' : 'in-house'} price`);
   };
   const disabledReason = !real ? null
     : !siteSettings.trading_enabled ? 'Trading is paused by the administrator.'

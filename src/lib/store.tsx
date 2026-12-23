@@ -41,6 +41,13 @@ export type Trade = {
   barrier?: number;
 };
 
+function notifyTradeResult(trade: Trade) {
+  const description = `${trade.symbol} | ${trade.status === 'won' ? `Profit ${Number(trade.payout ?? 0).toFixed(2)} USDT` : trade.status === 'draw' ? `Stake returned: ${Number(trade.payout ?? trade.stake).toFixed(2)} USDT` : `Stake ${Number(trade.stake).toFixed(2)} USDT`}`;
+  if (trade.status === 'won') toast.success('Trade won', { description });
+  else if (trade.status === 'draw') toast.info('Trade closed at entry price', { description });
+  else toast.error('Trade lost', { description });
+}
+
 export type RobotConfig = {
   running: boolean;
   symbol: string;
@@ -193,6 +200,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const row = result.trade;
       const mapped: Trade = { id: row.id, symbol: row.symbol, direction: row.direction as Direction, stake: Number(row.stake), entry: Number(row.entry_price), account: 'USDT', openedAt: Date.parse(row.created_at), expiresAt: Date.parse(row.expires_at), duration: row.duration_seconds, status: 'active', real: true, byRobot: row.by_robot, ...(trade.binaryType ? { binaryType: trade.binaryType, barrier: trade.barrier } : {}) };
       setRealTrades((current) => [mapped, ...current.filter((item) => item.id !== mapped.id)].slice(0, 100));
+      toast.success('Trade placed', { description: `${trade.direction.toUpperCase()} ${trade.symbol} | ${Number(trade.stake).toFixed(2)} USDT | ${trade.duration}s` });
       return null;
     } catch (error) { return error instanceof Error ? error.message : 'Could not open live trade'; }
   }, [openReal, user]);
@@ -217,6 +225,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       balances: { ...current.balances, [current.active]: round2(current.balances[current.active] - stake) },
       trades: [trade, ...current.trades].slice(0, 300),
     });
+    toast.success('Trade placed', { description: `${direction.toUpperCase()} ${symbol} | ${Number(stake).toFixed(2)} ${current.active} | ${duration}s` });
     return null;
   }, [commit]);
 
@@ -266,7 +275,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setRealSettings(result.settings);
           if (!result.settings.enabled && ref.current.robot.running) commit({ ...ref.current, robot: { ...ref.current.robot, running: false } });
         }
-        setRealTrades(result.trades.map((row) => ({ id: row.id, symbol: row.symbol, direction: row.direction as Direction, stake: Number(row.stake), entry: Number(row.entry_price), ...(row.close_price === null ? {} : { close: Number(row.close_price) }), payout: Number(row.payout), account: 'USDT' as const, openedAt: Date.parse(row.created_at), expiresAt: Date.parse(row.expires_at), duration: row.duration_seconds, status: row.status === 'open' ? 'active' : row.status as TradeStatus, real: true, byRobot: row.by_robot, ...(row.contract_type === 'up_down' ? {} : { binaryType: row.contract_type as BinaryContractType }), ...(row.barrier ? { barrier: Number(row.barrier) } : {}) })));
+        const mappedTrades = result.trades.map((row) => ({ id: row.id, symbol: row.symbol, direction: row.direction as Direction, stake: Number(row.stake), entry: Number(row.entry_price), ...(row.close_price === null ? {} : { close: Number(row.close_price) }), payout: Number(row.payout), account: 'USDT' as const, openedAt: Date.parse(row.created_at), expiresAt: Date.parse(row.expires_at), duration: row.duration_seconds, status: row.status === 'open' ? 'active' : row.status as TradeStatus, real: true, byRobot: row.by_robot, ...(row.contract_type === 'up_down' ? {} : { binaryType: row.contract_type as BinaryContractType }), ...(row.barrier ? { barrier: Number(row.barrier) } : {}) }));
+        const previousTrades = new Map(realTradesRef.current.map((trade) => [trade.id, trade]));
+        for (const trade of mappedTrades) if (previousTrades.get(trade.id)?.status === 'active' && trade.status !== 'active') notifyTradeResult(trade);
+        setRealTrades(mappedTrades);
       } catch (error) {
         if (!active) return;
         console.error('Refreshing real trading wallet failed', error);
@@ -312,6 +324,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           return { ...trade, close, payout: result.payout, status: result.status };
         });
         commit({ ...ref.current, balances, trades });
+        for (const trade of trades) if (due.some((item) => item.id === trade.id)) notifyTradeResult(trade);
       }
       if (cur.robot.running) {
         const sourceTrades = cur.accountMode === 'real' ? realTradesRef.current : cur.trades;

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { creditClientWallet, debitClientWallet, getFundingAdmin, reviewFundingTransaction, reviewMpesaTransaction, saveFundingMethod, setClientWalletControl } from '@/lib/funding.functions';
 import { useStore } from '@/lib/store';
+import { useAdminAction } from './AdminActionGate';
 
 type FundingMethod = Awaited<ReturnType<typeof getFundingAdmin>>['methods'][number];
 type FundingRequest = Awaited<ReturnType<typeof getFundingAdmin>>['transactions'][number] & { fee_amount: number; net_amount: number };
@@ -20,6 +21,7 @@ export function FundingAdmin({ view = 'methods' }: { view?: 'methods' | 'deposit
   const cache = useQueryClient();
   const read = useServerFn(getFundingAdmin); const save = useServerFn(saveFundingMethod); const review = useServerFn(reviewFundingTransaction); const credit = useServerFn(creditClientWallet); const debit = useServerFn(debitClientWallet); const setControl = useServerFn(setClientWalletControl);
   const reviewMpesa = useServerFn(reviewMpesaTransaction);
+  const protect = useAdminAction();
   const query = useQuery({ queryKey: ['funding-admin', user?.id], queryFn: () => read(), enabled: !!user, refetchInterval: 20000, retry: false });
   const [form, setForm] = useState(fresh()); const [busy, setBusy] = useState(false);
   const [creditForm, setCreditForm] = useState({ userId: '', amount: '', note: '' });
@@ -28,7 +30,7 @@ export function FundingAdmin({ view = 'methods' }: { view?: 'methods' | 'deposit
   const [dateFrom, setDateFrom] = useState(''); const [dateTo, setDateTo] = useState('');
   const [manualReceipts, setManualReceipts] = useState<Record<string, string>>({});
   const update = (patch: Partial<MethodForm>) => setForm((state) => ({ ...state, ...patch }));
-  const done = async (fn: () => Promise<unknown>) => { setBusy(true); try { await fn(); await query.refetch(); await cache.invalidateQueries({ queryKey: ['funding-wallet'] }); toast.success('Saved'); } catch (error) { toast.error(error instanceof Error ? error.message : 'Could not save'); } finally { setBusy(false); } };
+  const done = async (fn: () => Promise<unknown>) => { setBusy(true); try { await protect(fn); await query.refetch(); await cache.invalidateQueries({ queryKey: ['funding-wallet'] }); toast.success('Saved'); } catch (error) { if (!(error instanceof Error && error.message === 'Action cancelled.')) toast.error(error instanceof Error ? error.message : 'Could not save'); } finally { setBusy(false); } };
   const edit = (method: FundingMethod) => setForm({ id: method.id, code: method.code, name: method.name, asset: 'USDT', network: method.network, deposit_address: method.deposit_address, instructions: method.instructions, min_amount: Math.max(10, Number(method.min_amount)), max_amount: Math.max(10, Number(method.max_amount)), deposits_enabled: method.deposits_enabled, withdrawals_enabled: method.withdrawals_enabled, sort_order: method.sort_order });
   const profiles = new Map((query.data?.profiles ?? []).map((profile) => [profile.id, profile.username]));
   const controls = new Map((query.data?.controls ?? []).map((control) => [control.user_id, control]));

@@ -34,7 +34,7 @@ function MarketPreview() {
           </svg>
         </div>
         <div className="mt-4 grid grid-cols-3 gap-2">
-          {[{ label: "Markets", value: "OKX crypto" }, { label: "Account", value: "Live USDT" }, { label: "Funding", value: "Crypto Â· M-Pesa" }].map((item) => <div key={item.label} className="rounded-xl bg-muted px-3 py-2.5"><div className="text-[10px] uppercase tracking-[.14em] text-muted-foreground">{item.label}</div><div className="mt-1 text-xs font-semibold text-foreground">{item.value}</div></div>)}
+          {[{ label: "Markets", value: "OKX crypto" }, { label: "Account", value: "Live USDT" }, { label: "Funding", value: "Crypto and M-Pesa" }].map((item) => <div key={item.label} className="rounded-xl bg-muted px-3 py-2.5"><div className="text-[10px] uppercase tracking-[.14em] text-muted-foreground">{item.label}</div><div className="mt-1 text-xs font-semibold text-foreground">{item.value}</div></div>)}
         </div>
       </div>
       <div className="absolute -bottom-5 -left-5 hidden items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-2xl sm:flex"><span className="grid size-9 place-items-center rounded-xl bg-green-100 text-green-800"><ArrowDownRight className="size-5"/></span><span><span className="block text-[11px] text-muted-foreground">Live account</span><span className="block text-sm font-semibold text-foreground">Funded USDT trading</span></span></div>
@@ -105,7 +105,7 @@ export function LandingPage() {
         </section>
       </main>
       <footer className="border-t border-border bg-[#fff9f8]">
-        <div className="mx-auto flex max-w-[1240px] flex-col gap-4 px-5 py-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-8"><Brand/><span>FX SUMMIT Â· Live USDT trading.</span><Link to="/auth" search={{ mode: "in" }} className="font-semibold text-foreground hover:underline">Client sign in</Link></div>
+        <div className="mx-auto flex max-w-[1240px] flex-col gap-4 px-5 py-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-8"><Brand/><span>FX SUMMIT | Live USDT trading.</span><Link to="/auth" search={{ mode: "in" }} className="font-semibold text-foreground hover:underline">Client sign in</Link></div>
       </footer>
     </div>
   );

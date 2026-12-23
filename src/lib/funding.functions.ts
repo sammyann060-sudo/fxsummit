@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
-import { requireStaff } from './admin-session.server';
+import { requireStaff, staffRoles, verifiedSessionId } from './admin-session.server';
 
 const methodInput = z.object({
   id: z.string().uuid().optional(), code: z.string().trim().toLowerCase().regex(/^[a-z0-9-]{2,32}$/),
@@ -48,7 +48,8 @@ export const requestFundingWithdrawal = createServerFn({ method: 'POST' }).middl
 });
 
 export const getFundingAdmin = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
-  const roles = await requireStaff(context.supabase, context.userId, context.claims);
+  verifiedSessionId(context.claims);
+  const roles = await staffRoles(context.supabase, context.userId);
   if (!roles.includes('admin') && !roles.includes('agent')) throw new Error('Funding access required');
   const [methods, transactions, mpesaTransactions, profiles] = await Promise.all([
     context.supabase.from('funding_methods').select('*').order('sort_order'),

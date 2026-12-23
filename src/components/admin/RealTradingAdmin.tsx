@@ -7,12 +7,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useStore } from '@/lib/store';
 import { adjustRealTradingReserve, getRealTradingAdmin, setRealTradingReserveBalance } from '@/lib/real-trading.functions';
+import { useAdminAction } from './AdminActionGate';
 
 export function RealTradingAdmin() {
   const { user } = useStore();
   const read = useServerFn(getRealTradingAdmin);
   const setBalance = useServerFn(setRealTradingReserveBalance);
   const adjustReserve = useServerFn(adjustRealTradingReserve);
+  const protect = useAdminAction();
   const query = useQuery({ queryKey: ['real-trading-admin', user?.id], queryFn: () => read(), enabled: !!user, retry: false });
   const [balance, setBalanceInput] = useState('');
   const [note, setNote] = useState('');
@@ -22,21 +24,21 @@ export function RealTradingAdmin() {
   const save = async () => {
     setBusy(true);
     try {
-      await setBalance({ data: { total: Number(balance), note: note.trim() || 'Admin set verified company payout balance' } });
+      await protect(() => setBalance({ data: { total: Number(balance), note: note.trim() || 'Admin set verified company payout balance' } }));
       await query.refetch();
       setBalanceInput(''); setNote('');
       toast.success('Company payout reserve reconciled');
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'Could not update reserve'); }
+    } catch (error) { if (!(error instanceof Error && error.message === 'Action cancelled.')) toast.error(error instanceof Error ? error.message : 'Could not update reserve'); }
     finally { setBusy(false); }
   };
   const saveAdjustment = async () => {
     setBusy(true);
     try {
-      await adjustReserve({ data: { delta: Number(adjustment), note: adjustmentNote.trim() || 'Admin manual company payout reserve adjustment' } });
+      await protect(() => adjustReserve({ data: { delta: Number(adjustment), note: adjustmentNote.trim() || 'Admin manual company payout reserve adjustment' } }));
       await query.refetch();
       setAdjustment(''); setAdjustmentNote('');
       toast.success('Manual payout reserve adjustment recorded');
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'Could not adjust reserve'); }
+    } catch (error) { if (!(error instanceof Error && error.message === 'Action cancelled.')) toast.error(error instanceof Error ? error.message : 'Could not adjust reserve'); }
     finally { setBusy(false); }
   };
   const reserve = query.data?.reserve;

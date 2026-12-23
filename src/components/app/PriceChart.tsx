@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import type { IChartApi, IPriceLine, ISeriesApi, SeriesType, UTCTimestamp } from "lightweight-charts";
+import { createSeriesMarkers, type IChartApi, type IPriceLine, type ISeriesApi, type SeriesMarker, type SeriesType, type UTCTimestamp } from "lightweight-charts";
 import { buildPracticeHistory, getPrice, subscribeFeed, type Candle } from "@/lib/feed";
 import { getSymbol } from "@/lib/symbols";
 import type { Trade } from "@/lib/store";
@@ -64,6 +64,7 @@ export function PriceChart({
   const el = useRef<HTMLDivElement>(null);
   const seriesRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const linesRef = useRef<IPriceLine[]>([]);
+  const markersRef = useRef<ReturnType<typeof createSeriesMarkers> | null>(null);
   const tradesRef = useRef(trades);
   tradesRef.current = trades;
   const onApiRef = useRef(onApi);
@@ -89,6 +90,37 @@ export function PriceChart({
           title: `${t.direction.toUpperCase()} $${t.stake}`,
         }),
       );
+  };
+
+  const syncMarkers = () => {
+    const seconds = (value: number) => {
+      const raw = Math.floor(value / 1000);
+      return (raw - (raw % timeframe) + tz()) as UTCTimestamp;
+    };
+    const markers: SeriesMarker<UTCTimestamp>[] = tradesRef.current
+      .filter((trade) => trade.symbol === symbol && (trade.status === 'active' || trade.close !== undefined))
+      .sort((a, b) => a.openedAt - b.openedAt)
+      .slice(-12)
+      .flatMap((trade) => {
+        const entry: SeriesMarker<UTCTimestamp> = {
+          time: seconds(trade.openedAt),
+          position: trade.direction === 'buy' ? 'belowBar' : 'aboveBar',
+          color: trade.direction === 'buy' ? '#16a34a' : '#dc2626',
+          shape: trade.direction === 'buy' ? 'arrowUp' : 'arrowDown',
+          text: trade.direction === 'buy' ? 'BUY' : 'SELL',
+        };
+        if (trade.status === 'active') return [entry];
+        const settled: SeriesMarker<UTCTimestamp> = {
+          time: seconds(trade.expiresAt),
+          position: trade.status === 'won' ? 'aboveBar' : 'belowBar',
+          color: trade.status === 'won' ? '#16a34a' : trade.status === 'draw' ? '#64748b' : '#dc2626',
+          shape: 'circle',
+          text: trade.status === 'won' ? 'WON' : trade.status === 'draw' ? 'DRAW' : 'LOST',
+        };
+        return [entry, settled];
+      })
+      .sort((a, b) => Number(a.time) - Number(b.time));
+    markersRef.current?.setMarkers(markers);
   };
 
   useEffect(() => {
@@ -195,6 +227,7 @@ export function PriceChart({
         });
       }
       seriesRef.current = series;
+      markersRef.current = createSeriesMarkers(series, []);
 
       const off = tz();
       const single = kind === "area" || kind === "line" || kind === "baseline";
@@ -223,6 +256,7 @@ export function PriceChart({
 
       chart.timeScale().setVisibleLogicalRange(wide ? { from: bars.length - visibleBars, to: bars.length + 14 } : { from: bars.length - 17, to: bars.length + 9 });
       syncLines();
+      syncMarkers();
       onApiRef.current?.({ chart, series, bars: () => bars });
 
       unsub = subscribeFeed(() => {
@@ -259,6 +293,7 @@ export function PriceChart({
       unsub?.();
       onApiRef.current?.(null);
       linesRef.current = [];
+      markersRef.current = null;
       seriesRef.current = null;
       chart?.remove();
     };
@@ -269,10 +304,12 @@ export function PriceChart({
     .filter((t) => t.status === "active" && t.symbol === symbol)
     .map((t) => t.id)
     .join(",");
+  const markerKey = trades.filter((t) => t.symbol === symbol).map((t) => `${t.id}:${t.status}:${t.close ?? ''}`).join('|');
   useEffect(() => {
     syncLines();
+    syncMarkers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeKey]);
+  }, [activeKey, markerKey]);
 
   return <div ref={el} className="absolute inset-0" />;
 }

@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
-import { saveUnlock, clearUnlock, passwordMatches, requireStaff, staffRoles } from './admin-session.server';
+import { saveUnlock, clearUnlock, passwordMatches, requireStaff, staffRoles, verifiedSessionId } from './admin-session.server';
 import { DEFAULT_SETTINGS } from './admin-rules';
 const roleSchema=z.enum(['admin','agent','support']);
 export const unlockAdmin=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((d:unknown)=>z.object({password:z.string().max(256)}).parse(d)).handler(async({data,context})=>{
@@ -14,7 +14,8 @@ export const unlockAdmin=createServerFn({method:'POST'}).middleware([requireSupa
 });
 export const lockAdmin=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).handler(async({context})=>{await clearUnlock(context.userId,context.claims);return {ok:true};});
 export const getAdminData=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
-  const {supabase,userId}=context;const roles=await requireStaff(supabase,userId,context.claims);const admin=roles.includes('admin');const agent=admin||roles.includes('agent');const support=admin||roles.includes('support');
+  verifiedSessionId(context.claims);
+  const {supabase,userId}=context;const roles=await staffRoles(supabase,userId);if(!roles.length)throw new Error('Staff access required');const admin=roles.includes('admin');const agent=admin||roles.includes('agent');const support=admin||roles.includes('support');
   const check=<T,>(r:{data:T|null;error:unknown})=>{if(r.error)throw new Error('Could not load admin records');return r.data;};
   const profiles=agent?check(await supabase.from('profiles').select('id,username,phone,referral_code,created_at').order('created_at',{ascending:false})):[];
   const practiceAccounts=agent?check(await supabase.from('practice_accounts').select('user_id,state')):[];

@@ -159,7 +159,7 @@ function RootFrame() {
     return <><LandingPage /><Toaster position="top-center" richColors closeButton /></>;
   }
   if (!authReady) {
-    return <div className="grid h-dvh place-items-center bg-background text-sm text-muted-foreground">Loading your secure workspaceâ€¦</div>;
+    return <div className="grid h-dvh place-items-center bg-background text-sm text-muted-foreground">Loading your secure workspace...</div>;
   }
   if (!user) return null;
 

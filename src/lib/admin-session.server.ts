@@ -12,7 +12,7 @@ export function verifiedSessionId(claims: Record<string, unknown>) {
 export async function saveUnlock(userId: string, claims: Record<string, unknown>) {
   const sessionId = verifiedSessionId(claims);
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-  const { error } = await supabaseAdmin.from('admin_session_unlocks').upsert({session_id:sessionId,user_id:userId,expires_at:new Date(Date.now()+3600000).toISOString()});
+  const { error } = await supabaseAdmin.from('admin_session_unlocks').upsert({session_id:sessionId,user_id:userId,expires_at:new Date(Date.now()+120000).toISOString()});
   if(error) throw new Error('Unable to save admin unlock');
 }
 export async function clearUnlock(userId: string, claims: Record<string, unknown>) {

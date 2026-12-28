@@ -21,7 +21,7 @@ const tradeInput = z.object({
   binaryType: z.enum(['up_down', 'over_under', 'even_odd', 'matches_differs']).optional(), barrier: z.number().int().min(0).max(9).optional(), payoutMultiplier: z.number().min(1).max(1000).optional(), binaryDurationUnit: z.enum(['m','t']).optional(), binaryDurationValue: z.number().int().min(1).max(1000).optional(),
 });
 
-export const openMarketPosition = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth]).inputValidator((value: unknown) => z.object({ symbol: z.string().max(16), direction: z.enum(['buy','sell']), lots: z.number().min(0.01).max(100).refine((n) => Math.round(n*100)===n*100), real: z.boolean(), byRobot: z.boolean().optional().default(false) }).parse(value)).handler(async ({ data, context }) => {
+export const openMarketPosition = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth]).inputValidator((value: unknown) => z.object({ symbol: z.string().max(16), direction: z.enum(['buy','sell']), lots: z.number().min(0.01).max(100).refine((n) => Math.round(n*100)===n*100), real: z.boolean(), byRobot: z.boolean().optional().default(false), robotLossLimit: z.number().min(0).max(1_000_000).optional().default(0) }).parse(value)).handler(async ({ data, context }) => {
   const { data: settings, error: settingsError } = await context.supabase.from('site_settings').select('trading_enabled,real_trading_enabled').eq('id', true).maybeSingle();
   if (settingsError || !settings?.trading_enabled) throw new Error('Trading is currently paused by the administrator');
   if (data.real && !settings.real_trading_enabled) throw new Error('Live trading is currently paused by the administrator');
@@ -30,7 +30,7 @@ export const openMarketPosition = createServerFn({ method: 'POST' }).middleware(
   const quote = await marketQuote(db, data.symbol, source);
   if (source === 'okx' && Date.now() - quote.timestamp > 5000) throw new Error('Market price is stale. Wait for a fresh quote.');
   const entry = data.direction === 'buy' ? quote.ask : quote.bid;
-  const { data: positionId, error } = await context.supabase.rpc('open_market_position', { p_user_id: context.userId, p_symbol: data.symbol, p_direction: data.direction, p_lots: data.lots, p_contract_units: contractUnits(data.symbol), p_leverage: marketLeverage(data.symbol), p_price: entry, p_by_robot: data.byRobot });
+  const { data: positionId, error } = await context.supabase.rpc('open_market_position', { p_user_id: context.userId, p_symbol: data.symbol, p_direction: data.direction, p_lots: data.lots, p_contract_units: contractUnits(data.symbol), p_leverage: marketLeverage(data.symbol), p_price: entry, p_by_robot: data.byRobot, p_robot_loss_limit: data.robotLossLimit });
   if (error || !positionId) throw new Error(error?.message || 'Could not open the lot position');
   const { data: position, error: readError } = await context.supabase.from('market_positions').select('*').eq('id', positionId).single();
   if (readError || !position) throw new Error('Position opened but could not be loaded');

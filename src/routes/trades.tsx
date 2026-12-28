@@ -56,7 +56,7 @@ function TradesPage() {
     else setSelected(null);
   };
 
-  return <div className="min-h-full pb-8">
+  return <div className="min-h-full pb-52">
     <PageHeader title="Trades" />
     <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6 lg:px-8">
       <div className="flex items-center justify-between gap-3 border-b border-border">
@@ -71,12 +71,11 @@ function TradesPage() {
         <button onClick={() => allTrades[0] ? setSelected(allTrades[0]) : toast.message('No transaction details yet')} className="inline-flex h-9 items-center gap-2 rounded-md border border-primary/50 px-3 text-xs font-semibold text-primary hover:bg-primary/5"><FileText className="size-4"/>View detail</button>
       </div>
 
-      <Summary trades={allTrades} totalStake={totalStake} totalPayout={totalPayout} profitLoss={profitLoss} />
-
       {tab === 'transactions' && <TransactionTable trades={allTrades} onSelect={setSelected} />}
       {tab === 'summary' && <section className="mt-5"><div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-bold">Recent activity</h2><span className="text-xs text-muted-foreground">{allTrades.length} transactions</span></div><TransactionTable trades={allTrades.slice(0, 8)} onSelect={setSelected} /></section>}
       {tab === 'journal' && <Journal trades={allTrades} onSelect={setSelected} />}
     </div>
+    <Summary trades={allTrades} totalStake={totalStake} totalPayout={totalPayout} profitLoss={profitLoss} />
     {selected && <TradeDetails trade={selected} onClose={() => setSelected(null)} onClosePosition={() => void closeSelected()} />}
   </div>;
 }
@@ -88,21 +87,23 @@ function Summary({ trades, totalStake, totalPayout, profitLoss }: { trades: Trad
   const stats = [
     ['Total stake', `${totalStake.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${unit}`],
     ['Total payout', `${totalPayout.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${unit}`],
-    ['No. of trades', String(trades.length)],
-    ['Trades lost', String(lost)],
-    ['Trades won', String(won)],
+    ['No. of runs', String(trades.length)],
+    ['Contracts lost', String(lost)],
+    ['Contracts won', String(won)],
     ['Total profit/loss', `${profitLoss >= 0 ? '+' : ''}${profitLoss.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${unit}`],
   ];
-  return <section className="grid grid-cols-2 gap-x-3 gap-y-4 border-b border-border bg-muted/30 px-3 py-4 sm:grid-cols-3 sm:px-5">
+  return <section className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-muted/80 px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-4 shadow-[0_-8px_28px_rgba(15,23,42,.09)] backdrop-blur sm:px-6">
+    <div className="mx-auto grid max-w-6xl grid-cols-3 gap-x-3 gap-y-5">
     {stats.map(([label, value], index) => <div key={label} className={cn(index === 5 && (profitLoss >= 0 ? 'text-success' : 'text-destructive'))}><div className="text-[11px] font-semibold text-muted-foreground">{label}</div><div className="mt-1 text-sm font-bold tabular-nums sm:text-base">{value}</div></div>)}
+    </div>
   </section>;
 }
 
 function TransactionTable({ trades, onSelect }: { trades: Trade[]; onSelect: (trade: Trade) => void }) {
   if (!trades.length) return <div className="grid min-h-56 place-items-center text-sm text-muted-foreground">No transactions yet.</div>;
-  return <div className="mt-2 overflow-hidden rounded-xl border border-border bg-card">
-    <div className="grid grid-cols-[minmax(64px,.65fr)_minmax(140px,1fr)_minmax(112px,.8fr)] gap-2 border-b border-border bg-muted/30 px-3 py-3 text-[10px] font-bold text-muted-foreground sm:grid-cols-[1fr_1.2fr_1fr_1fr_1fr] sm:px-4 sm:text-xs">
-      <span>Type</span><span>Entry / exit</span><span className="text-right">Size · P/L</span><span className="hidden sm:block">Time</span><span className="hidden text-right sm:block">Status</span>
+  return <div className="overflow-hidden bg-card">
+    <div className="grid grid-cols-[.85fr_1fr_1.15fr] gap-2 border-b border-border px-3 py-3 text-[10px] font-bold text-muted-foreground sm:px-5 sm:text-xs">
+      <span>Type</span><span>Entry/Exit spot</span><span className="text-right">Buy price and P/L</span>
     </div>
     {trades.map((trade) => <TransactionRow key={trade.id} trade={trade} onSelect={() => onSelect(trade)} />)}
   </div>;
@@ -115,13 +116,10 @@ function TransactionRow({ trade, onSelect }: { trade: Trade; onSelect: () => voi
     ? trade.positionMode && price !== undefined ? positionPnl(trade.symbol, trade.direction, trade.lots ?? 0, trade.entry, price) : undefined
     : (trade.payout ?? 0) - stake;
   const sizeLabel = trade.positionMode ? `${trade.lots?.toFixed(2) ?? '0.00'} lots` : `${trade.stake.toFixed(2)} USDT`;
-  return <button onClick={onSelect} className="grid w-full grid-cols-[minmax(64px,.65fr)_minmax(140px,1fr)_minmax(112px,.8fr)] items-center gap-2 border-b border-border/70 px-3 py-3 text-left transition-colors last:border-b-0 hover:bg-muted/20 sm:grid-cols-[1fr_1.2fr_1fr_1fr_1fr] sm:px-4">
-    <span className="flex min-w-0 items-center gap-2"><SymbolIcon symbol={trade.symbol} className="size-7 shrink-0 text-[9px]"/><span className="min-w-0"><b className="block truncate text-xs">{trade.symbol}</b><span className="block truncate text-[10px] text-muted-foreground">{trade.binaryType ? binaryLabel(trade) : trade.positionMode ? 'Market' : 'Timed'}</span></span></span>
-    <span className="min-w-0 font-mono text-[10px] tabular-nums sm:text-xs"><span className="block truncate">{fmtPrice(trade.symbol, trade.entry)}</span><span className="mt-1 block truncate text-muted-foreground">{trade.close === undefined ? trade.status === 'active' ? 'Open' : '—' : fmtPrice(trade.symbol, trade.close)}</span></span>
-    <span className="text-right tabular-nums"><b className="block truncate text-[11px] sm:text-xs">{sizeLabel}</b><span className={cn('mt-1 block text-[10px] font-semibold sm:text-xs', pnl === undefined ? 'text-muted-foreground' : pnl > 0 ? 'text-success' : pnl < 0 ? 'text-destructive' : 'text-muted-foreground')}>{pnl === undefined ? trade.status === 'active' ? 'Open' : '—' : `${pnl > 0 ? '+' : ''}${pnl.toFixed(2)} USDT`}</span></span>
-    <span className="hidden text-xs text-muted-foreground sm:block">{format(trade.openedAt, 'MMM d, HH:mm')}</span>
-    <span className="hidden justify-self-end sm:inline-flex"><StatusBadge status={trade.status}/></span>
-    <span className="col-span-3 mt-1 flex items-center justify-between text-[10px] text-muted-foreground sm:hidden"><span>{format(trade.openedAt, 'MMM d, HH:mm')} · {trade.account}{trade.byRobot ? ' · Robot' : ''}</span><StatusBadge status={trade.status}/></span>
+  return <button onClick={onSelect} className="grid min-h-[62px] w-full grid-cols-[.85fr_1fr_1.15fr] items-center gap-2 border-b border-border/70 px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-muted/20 sm:px-5">
+    <span className="flex min-w-0 items-center gap-1.5"><SymbolIcon symbol={trade.symbol} className="size-7 shrink-0 text-[9px]"/><span className="min-w-0"><b className="block truncate text-[11px] sm:text-xs">{trade.symbol}</b><span className={cn('mt-1 inline-flex rounded px-1.5 py-0.5 text-[8px] font-bold', trade.direction === 'buy' ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive')}>{trade.binaryType ? binaryLabel(trade) : trade.direction.toUpperCase()}</span></span></span>
+    <span className="min-w-0 font-mono text-[10px] tabular-nums sm:text-xs"><span className="block truncate text-foreground">{fmtPrice(trade.symbol, trade.entry)}</span><span className="mt-1 block truncate text-muted-foreground">{trade.close === undefined ? trade.status === 'active' ? 'Open' : '—' : fmtPrice(trade.symbol, trade.close)}</span></span>
+    <span className="text-right tabular-nums"><b className="block truncate text-[11px] sm:text-xs">{sizeLabel}</b><span className={cn('mt-1 block text-[10px] font-semibold sm:text-xs', pnl === undefined ? 'text-muted-foreground' : pnl > 0 ? 'text-success' : pnl < 0 ? 'text-destructive' : 'text-muted-foreground')}>{pnl === undefined ? trade.status === 'active' ? 'Open' : '—' : `${pnl > 0 ? '+' : ''}${pnl.toFixed(2)} ${trade.account}`}</span><span className="mt-0.5 block text-[9px] text-muted-foreground">{format(trade.openedAt, 'MMM d, HH:mm')}{trade.byRobot ? ' · Robot' : ''}</span></span>
   </button>;
 }
 

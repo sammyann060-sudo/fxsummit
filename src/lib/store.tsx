@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { clearMarketQuotes, getPracticePrice, getQuote, hasFreshMarketQuote, startFeed, subscribeFeed, setMarketQuote } from "./feed";
+import { clearMarketQuotes, getPracticePrice, getQuote, hasFreshMarketQuote, setDemoMaxMovePipsPerSecond, startFeed, subscribeFeed, setMarketQuote } from "./feed";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from '@/integrations/supabase/types';
 import {
@@ -214,6 +214,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     document.documentElement.classList.toggle("dark", state.theme === "dark");
   }, [state.theme]);
 
+  useEffect(() => {
+    setDemoMaxMovePipsPerSecond(siteSettings.demo_max_move_pips_per_second);
+  }, [siteSettings.demo_max_move_pips_per_second]);
+
   const commit = useCallback((next: AppState) => {
     ref.current = next;
     setState(next);
@@ -325,7 +329,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
     const load = async () => {
-      const { data, error } = await supabase.from('site_settings').select('trading_enabled,robot_enabled,deposits_enabled,withdrawals_enabled,real_trading_enabled,real_min_stake,real_max_stake,deposit_fee_percent,withdrawal_fee_percent,kes_per_usdt,real_rtp_target_percent,real_win_rate_target_percent,user_demo_win_rate_percent,user_real_win_rate_percent,agent_demo_win_rate_percent,agent_real_win_rate_percent,real_pricing_model,real_daily_loss_cap,real_weekly_loss_cap,real_monthly_loss_cap,real_market_exposure_cap,real_user_exposure_cap,fraud_detection_enabled,fraud_max_trades_per_minute,announcement').maybeSingle();
+      const { data, error } = await supabase.from('site_settings').select('trading_enabled,robot_enabled,deposits_enabled,withdrawals_enabled,real_trading_enabled,real_min_stake,real_max_stake,deposit_fee_percent,withdrawal_fee_percent,kes_per_usdt,real_rtp_target_percent,real_win_rate_target_percent,user_demo_win_rate_percent,user_real_win_rate_percent,agent_demo_win_rate_percent,agent_real_win_rate_percent,real_pricing_model,real_daily_loss_cap,real_weekly_loss_cap,real_monthly_loss_cap,real_market_exposure_cap,real_user_exposure_cap,fraud_detection_enabled,fraud_max_trades_per_minute,demo_max_move_pips_per_second,announcement').maybeSingle();
       if (active && !error) {
         const next = (data ?? DEFAULT_SETTINGS) as SiteSettings;
         settingsRef.current = next;
@@ -389,7 +393,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [user?.id, synced, settleReal]);
 
   useEffect(() => {
-    if (!user || !synced || !state.robot.running) return;
+    if (!user || !synced || !state.robot.running || state.accountMode !== 'real') return;
     let active = true;
     const refresh = async () => {
       try {
@@ -400,7 +404,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void refresh();
     const timer = setInterval(() => { void refresh(); }, 1000);
     return () => { active = false; clearInterval(timer); };
-  }, [user?.id, synced, state.robot.running, state.robot.symbol, loadInhouseQuote]);
+  }, [user?.id, synced, state.accountMode, state.robot.running, state.robot.symbol, loadInhouseQuote]);
 
   // Settle demo contracts on the browser practice feed and schedule robot orders.
   useEffect(() => {

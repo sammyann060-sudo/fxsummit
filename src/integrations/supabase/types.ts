@@ -162,6 +162,7 @@ export type Database = {
           deposits_enabled: boolean
           fraud_detection_enabled: boolean
           fraud_max_trades_per_minute: number
+          demo_max_move_pips_per_second: number
           id: boolean
           kes_per_usdt: number
           minimum_deposit_usdt: number
@@ -193,6 +194,7 @@ export type Database = {
           deposits_enabled?: boolean
           fraud_detection_enabled?: boolean
           fraud_max_trades_per_minute?: number
+          demo_max_move_pips_per_second?: number
           id?: boolean
           kes_per_usdt?: number
           minimum_deposit_usdt?: number
@@ -224,6 +226,7 @@ export type Database = {
           deposits_enabled?: boolean
           fraud_detection_enabled?: boolean
           fraud_max_trades_per_minute?: number
+          demo_max_move_pips_per_second?: number
           id?: boolean
           kes_per_usdt?: number
           minimum_deposit_usdt?: number

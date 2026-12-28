@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { createSeriesMarkers, type IChartApi, type IPriceLine, type ISeriesApi, type SeriesMarker, type SeriesType, type UTCTimestamp } from "lightweight-charts";
-import { buildPracticeHistory, getPrice, subscribeFeed, type Candle } from "@/lib/feed";
+import { buildPracticeHistory, getPracticePrice, getPrice, subscribeFeed, type Candle } from "@/lib/feed";
 import { getSymbol } from "@/lib/symbols";
 import type { Trade } from "@/lib/store";
 import { resolveToken } from "./color";
@@ -261,7 +261,7 @@ export function PriceChart({
 
       unsub = subscribeFeed(() => {
         if (!practice && !hasFreshMarketQuote(symbol)) return;
-        const price = getPrice(symbol);
+        const price = practice ? getPracticePrice(symbol) : getPrice(symbol);
         if (!Number.isFinite(price)) return;
         const now = Math.floor(Date.now() / 1000);
         const bucket = now - (now % timeframe);

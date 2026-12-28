@@ -9,10 +9,20 @@ const practiceOpens: Record<string, number> = Object.fromEntries(SYMBOLS.map((sy
 const listeners = new Set<Listener>();
 let timer: ReturnType<typeof setInterval> | null = null;
 const MAX_MARKET_QUOTE_AGE_MS = 5_000;
+let demoMaxMovePipsPerSecond = 50;
 
 function freshMarketQuote(id: string) {
   const quote = marketQuotes[id];
   return quote && Date.now() - quote.timestamp <= MAX_MARKET_QUOTE_AGE_MS ? quote : undefined;
+}
+
+function pipSize(id: string) {
+  const price = getSymbol(id).base;
+  return 10 ** (Math.floor(Math.log10(price)) - 4);
+}
+
+export function setDemoMaxMovePipsPerSecond(value: number) {
+  if (Number.isFinite(value) && value >= 1) demoMaxMovePipsPerSecond = value;
 }
 
 function tick() {
@@ -23,7 +33,7 @@ function tick() {
     const normal = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
     const drift = (symbol.base - price) * 0.002;
     const rawMove = drift + price * symbol.vol * normal;
-    const maxMove = price * symbol.vol * 4;
+    const maxMove = pipSize(symbol.id) * demoMaxMovePipsPerSecond;
     const boundedMove = Math.min(maxMove, Math.max(-maxMove, rawMove));
     practicePrices[symbol.id] = Math.max(Number.EPSILON, price + boundedMove);
   }

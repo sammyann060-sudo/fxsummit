@@ -62,6 +62,11 @@ export function AdminSettingsPanel({ settings, setSettings, audit, busy, onSave,
     </section>
 
     <section className="space-y-4 rounded-xl border border-border bg-card p-4">
+      <div><h2 className="text-lg font-semibold">Demo market movement</h2><p className="mt-1 text-sm text-muted-foreground">Set the maximum simulated quote movement per second. This caps each price tick using the selected instrument’s pip size; live market quotes are not changed.</p></div>
+      <label className="block max-w-sm space-y-2 text-sm font-medium">Maximum demo move (pips per second)<Input type="number" min="1" max="10000" step="1" value={settings.demo_max_move_pips_per_second} onChange={(event) => patchSettings({ demo_max_move_pips_per_second: Math.min(10000, Math.max(1, Math.floor(Number(event.target.value) || 1))) })}/></label>
+    </section>
+
+    <section className="space-y-4 rounded-xl border border-border bg-card p-4">
       <div><h2 className="text-lg font-semibold">Limits and liability</h2><p className="mt-1 text-sm text-muted-foreground">The database enforces these limits for live binary contracts and market positions. Position exposure is measured by reserved margin; contract exposure is measured by stake. Use 0 to leave an optional cap disabled. All amounts are USDT.</p></div>
       <div className="grid gap-4 sm:grid-cols-2">
         {numberField('real_min_stake', 'Minimum contract stake', 'Applies to binary contracts. Market positions use lot size and required margin.')}{numberField('real_max_stake', 'Maximum contract stake (0 = no maximum)', 'Applies to binary contracts. Set to 0 for no platform-set maximum; available wallet balance still applies.')}

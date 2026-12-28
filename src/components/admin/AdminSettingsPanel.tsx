@@ -41,7 +41,7 @@ export function AdminSettingsPanel({ settings, setSettings, audit, busy, onSave,
     </section>
 
     <section className="space-y-4 rounded-xl border border-border bg-card p-4">
-      <div><h2 className="text-lg font-semibold">Core economics</h2><p className="mt-1 text-sm text-muted-foreground">RTP sets real-trade payout size. The four win-rate controls determine outcomes separately for normal users and agents across demo and real accounts.</p></div>
+      <div><h2 className="text-lg font-semibold">Trade economics</h2><p className="mt-1 text-sm text-muted-foreground">Win-rate controls apply to new demo and live trades, including lot-size positions. RTP sets the payout multiplier against the position’s reserved margin.</p></div>
       <label className="block max-w-sm space-y-2 text-sm font-medium">Pricing model preset<Select value={settings.real_pricing_model} onValueChange={(value) => {
         if (value === 'standard') patchSettings({ real_pricing_model: 'standard', real_rtp_target_percent: 95, real_win_rate_target_percent: 55.8824, user_real_win_rate_percent: 55.8824, agent_real_win_rate_percent: 55.8824 });
         else if (value === 'conservative') patchSettings({ real_pricing_model: 'conservative', real_rtp_target_percent: 90, real_win_rate_target_percent: 55.8824, user_real_win_rate_percent: 55.8824, agent_real_win_rate_percent: 55.8824 });
@@ -58,16 +58,16 @@ export function AdminSettingsPanel({ settings, setSettings, audit, busy, onSave,
         <Metric label="Normal user real win payout" value={userRealMultiplier} suffix="x"/>
         <Metric label="Agent real win payout" value={agentRealMultiplier} suffix="x"/>
       </div>
-      <p className="text-xs leading-5 text-muted-foreground">Win-rate settings apply to each new demo or real trade. Market prices are still recorded, but the configured result rate determines whether a trade wins or loses. The RTP target sets payout size for real account wins.</p>
+      <p className="text-xs leading-5 text-muted-foreground">Each new trade receives the applicable normal-user or agent win rate. A winning lot-size position pays the RTP-based multiplier on its reserved margin; a losing position loses that margin. New positions use these settings when they open.</p>
     </section>
 
     <section className="space-y-4 rounded-xl border border-border bg-card p-4">
-      <div><h2 className="text-lg font-semibold">Limits and liability</h2><p className="mt-1 text-sm text-muted-foreground">Limits are enforced by the database when a real trade opens. Use 0 to leave an optional cap disabled. All amounts are USDT.</p></div>
+      <div><h2 className="text-lg font-semibold">Limits and liability</h2><p className="mt-1 text-sm text-muted-foreground">The database enforces these limits for live binary contracts and market positions. Position exposure is measured by reserved margin; contract exposure is measured by stake. Use 0 to leave an optional cap disabled. All amounts are USDT.</p></div>
       <div className="grid gap-4 sm:grid-cols-2">
-        {numberField('real_min_stake', 'Minimum stake')}{numberField('real_max_stake', 'Maximum stake (0 = no maximum)', 'Set to 0 for no platform-set maximum; available wallet balance still applies.')}
-        {numberField('real_market_exposure_cap', 'Open exposure per market', 'Maximum combined stake on open trades for one market.')}
-        {numberField('real_user_exposure_cap', 'Open exposure per user', 'Maximum combined stake across a user’s open trades.')}
-        {numberField('real_daily_loss_cap', 'Daily loss cap', 'Includes settled net losses and open stake exposure; resets at 00:00 UTC.')}
+        {numberField('real_min_stake', 'Minimum contract stake', 'Applies to binary contracts. Market positions use lot size and required margin.')}{numberField('real_max_stake', 'Maximum contract stake (0 = no maximum)', 'Applies to binary contracts. Set to 0 for no platform-set maximum; available wallet balance still applies.')}
+        {numberField('real_market_exposure_cap', 'Open exposure per market', 'Combined open contract stake and position margin for one market.')}
+        {numberField('real_user_exposure_cap', 'Open exposure per user', 'Combined open contract stake and position margin across the user’s account.')}
+        {numberField('real_daily_loss_cap', 'Daily loss cap', 'Includes settled net losses and open exposure; resets at 00:00 UTC.')}
         {numberField('real_weekly_loss_cap', 'Weekly loss cap', 'Resets Monday at 00:00 UTC.')}
         {numberField('real_monthly_loss_cap', 'Monthly loss cap', 'Resets at the start of each UTC month.')}
       </div>

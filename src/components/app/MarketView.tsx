@@ -156,7 +156,9 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
     onBack={() => setScannerPage(false)}
     onStart={(config) => {
       setRobot({ running: true, paused: false, mode: binary ? 'binary' : 'market', ...config });
-      if (config.scannerMode !== 'pro') setScannerPage(false);
+      // Both scanner flows hand control back to the chart once the robot starts.
+      // The Pro dashboard remains available when the user opens the scanner again.
+      setScannerPage(false);
     }}
     onPause={() => setRobot({ paused: true })}
     onResume={() => setRobot({ running: true, paused: false })}
@@ -342,16 +344,70 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
 
       {!desktop && (
         <>
-          <TradePanel symbol={symbol} marketSource={marketSource} binary={binary} binaryType={binaryType} setBinaryType={setBinaryType} barrier={barrier} setBarrier={setBarrier} robot={state.robot} onPause={() => setRobot({ paused: true })} onResume={() => setRobot({ running: true, paused: false })} onStop={() => setRobot({ running: false, paused: false })} onOpenScanner={() => setScannerPage(true)} />
+          <TradePanel symbol={symbol} marketSource={marketSource} binary={binary} binaryType={binaryType} setBinaryType={setBinaryType} barrier={barrier} setBarrier={setBarrier} robot={state.robot} sessionPl={robotSession(state, accountMode === 'real' ? realTrades : state.trades).pl} onPause={() => setRobot({ paused: true })} onResume={() => setRobot({ running: true, paused: false })} onStop={() => setRobot({ running: false, paused: false })} onOpenScanner={() => setScannerPage(true)} />
           <div className="h-[7px] shrink-0 bg-muted" />
         </>
       )}
       {overlay}
     </div>
-    {desktop && <ManualTrade symbol={symbol} marketSource={marketSource} binary={binary} binaryType={binaryType} setBinaryType={setBinaryType} barrier={barrier} setBarrier={setBarrier} robot={state.robot} onPause={() => setRobot({ paused: true })} onResume={() => setRobot({ running: true, paused: false })} onStop={() => setRobot({ running: false, paused: false })} onOpenScanner={() => setScannerPage(true)} />}
-    {(!state.robot.running || state.robot.mode !== (binary ? 'binary' : 'market')) && <button onClick={() => setScannerPage(true)} aria-label="Open AI scanner" className="fixed bottom-[88px] right-3 z-40 grid size-14 place-items-center rounded-full border-2 border-white/80 bg-gradient-to-br from-violet-500 to-blue-600 text-sm font-black text-white shadow-[0_5px_20px_rgba(72,70,220,.45)] ring-1 ring-violet-300/60 sm:right-5 md:absolute md:bottom-5 md:right-5">AI</button>}
+    {desktop && <ManualTrade symbol={symbol} marketSource={marketSource} binary={binary} binaryType={binaryType} setBinaryType={setBinaryType} barrier={barrier} setBarrier={setBarrier} robot={state.robot} sessionPl={robotSession(state, accountMode === 'real' ? realTrades : state.trades).pl} onPause={() => setRobot({ paused: true })} onResume={() => setRobot({ running: true, paused: false })} onStop={() => setRobot({ running: false, paused: false })} onOpenScanner={() => setScannerPage(true)} />}
+    {(!state.robot.running || state.robot.mode !== (binary ? 'binary' : 'market')) && <DraggableAiButton onClick={() => setScannerPage(true)} />}
     </div>
   );
+}
+
+const AI_BUTTON_POSITION_KEY = 'fx-summit-ai-button-position-v1';
+
+function DraggableAiButton({ onClick }: { onClick: () => void }) {
+  const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
+  const drag = useRef<{ pointerId: number; offsetX: number; offsetY: number; moved: boolean } | null>(null);
+  const suppressClick = useRef(false);
+
+  useEffect(() => {
+    const fallback = { x: Math.max(12, window.innerWidth - 76), y: Math.max(12, window.innerHeight - 148) };
+    try {
+      const saved = localStorage.getItem(AI_BUTTON_POSITION_KEY);
+      const parsed = saved ? JSON.parse(saved) as { x?: number; y?: number } : null;
+      setPosition({
+        x: Math.min(Math.max(8, parsed?.x ?? fallback.x), window.innerWidth - 64),
+        y: Math.min(Math.max(8, parsed?.y ?? fallback.y), window.innerHeight - 64),
+      });
+    } catch { setPosition(fallback); }
+    const resize = () => setPosition((current) => current ? { x: Math.min(current.x, window.innerWidth - 64), y: Math.min(current.y, window.innerHeight - 64) } : current);
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
+
+  return <button
+    onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } onClick(); }}
+    onPointerDown={(event) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      drag.current = { pointerId: event.pointerId, offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top, moved: false };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }}
+    onPointerMove={(event) => {
+      const active = drag.current;
+      if (!active || active.pointerId !== event.pointerId) return;
+      const x = Math.min(Math.max(8, event.clientX - active.offsetX), window.innerWidth - 64);
+      const y = Math.min(Math.max(8, event.clientY - active.offsetY), window.innerHeight - 64);
+      if (Math.abs(event.movementX) + Math.abs(event.movementY) > 2) active.moved = true;
+      if (active.moved) { suppressClick.current = true; setPosition({ x, y }); }
+    }}
+    onPointerUp={(event) => {
+      if (drag.current?.pointerId !== event.pointerId) return;
+      if (drag.current.moved) {
+        const rect = event.currentTarget.getBoundingClientRect();
+        const finalPosition = { x: rect.left, y: rect.top };
+        setPosition(finalPosition);
+        try { localStorage.setItem(AI_BUTTON_POSITION_KEY, JSON.stringify(finalPosition)); } catch { /* Keep the dragged position for this session. */ }
+      }
+      drag.current = null;
+    }}
+    onPointerCancel={() => { drag.current = null; }}
+    aria-label="Open AI scanner"
+    style={position ? { left: position.x, top: position.y } : undefined}
+    className={cn('fixed z-40 grid size-14 touch-none place-items-center rounded-full border-2 border-white/80 bg-gradient-to-br from-violet-500 to-blue-600 text-sm font-black text-white shadow-[0_5px_20px_rgba(72,70,220,.45)] ring-1 ring-violet-300/60 cursor-grab active:cursor-grabbing', !position && 'bottom-[88px] right-3 sm:right-5 md:bottom-5')}
+  >AI</button>;
 }
 
 function Sep() {
@@ -364,12 +420,13 @@ function BinaryMobileTransactions({ trades }: { trades: Trade[] }) {
   return <section className="mx-auto mt-3 w-full max-w-[540px] overflow-hidden rounded-2xl border border-border bg-background shadow-sm"><header className="flex items-center justify-between border-b border-border px-3 py-2.5"><div><h2 className="text-xs font-bold">Binary transactions</h2><p className="text-[9px] text-muted-foreground">Live contracts and recent results</p></div><Link to="/trades" className="text-[10px] font-semibold text-primary">View all</Link></header>{binaryTrades.length ? <div className="divide-y divide-border">{binaryTrades.map((trade) => { const remaining = Math.max(0, Math.ceil((trade.expiresAt - Date.now()) / 1000)); const label = trade.binaryType === 'even_odd' ? trade.direction === 'buy' ? 'EVEN' : 'ODD' : trade.binaryType === 'over_under' ? `${trade.direction === 'buy' ? 'OVER' : 'UNDER'} ${trade.barrier ?? 5}` : trade.binaryType === 'matches_differs' ? `${trade.direction === 'buy' ? 'MATCH' : 'DIFFER'} ${trade.barrier ?? 5}` : trade.direction === 'buy' ? 'RISE' : 'FALL'; const stateLabel = trade.status === 'active' ? `Active · closes in ${remaining}s` : trade.status === 'won' ? `Won · +${Math.max(0, (trade.payout ?? 0) - trade.stake).toFixed(2)} USDT` : trade.status === 'draw' ? `Stake returned · ${(trade.payout ?? trade.stake).toFixed(2)} USDT` : `Lost · ${trade.stake.toFixed(2)} USDT`; return <div key={trade.id} className="flex items-center gap-2.5 px-3 py-2.5"><span className={cn('grid size-8 shrink-0 place-items-center rounded-full text-[8px] font-black text-white', trade.status === 'active' ? 'bg-primary' : trade.status === 'won' ? 'bg-blue-500' : trade.status === 'lost' ? 'bg-destructive' : 'bg-muted-foreground')}>{trade.symbol}</span><div className="min-w-0 flex-1"><div className="truncate text-[11px] font-bold">{label} · {trade.stake.toFixed(2)} USDT</div><div className={cn('mt-0.5 text-[9px] font-semibold', trade.status === 'active' ? 'text-primary' : trade.status === 'won' ? 'text-blue-500' : trade.status === 'lost' ? 'text-destructive' : 'text-muted-foreground')}>{stateLabel}</div></div><span className="shrink-0 text-[9px] text-muted-foreground">{new Date(trade.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>; })}</div> : <p className="px-3 py-5 text-center text-[10px] text-muted-foreground">Your binary transactions will appear here after you place a trade.</p>}</section>;
 }
 
-function RobotTradeControls({ robot, onPause, onResume, onStop, compact = false }: { robot: RobotConfig; onPause: () => void; onResume: () => void; onStop: () => void; compact?: boolean }) {
+function RobotTradeControls({ robot, sessionPl, onPause, onResume, onStop, compact = false }: { robot: RobotConfig; sessionPl: number; onPause: () => void; onResume: () => void; onStop: () => void; compact?: boolean }) {
   return <div className={cn('rounded-xl border border-primary/30 bg-background', compact ? 'px-3 py-2.5' : 'p-4')}>
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0"><div className="flex items-center gap-2 text-xs font-bold"><span className={cn('size-2 rounded-full', robot.paused ? 'bg-amber-400' : 'animate-pulse bg-emerald-500')} />{robot.paused ? 'Auto trading paused' : 'Auto trading active'}</div><p className="mt-1 truncate text-[10px] text-muted-foreground">{robot.symbol} · {robot.mode === 'binary' ? robot.binaryType.replace('_', ' / ') : `${robot.lots.toFixed(2)} lots`} · {robot.strategy} strategy</p></div>
       <div className="flex shrink-0 gap-2">{robot.paused ? <button onClick={onResume} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground"><Play className="size-3.5" /> Resume</button> : <button onClick={onPause} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold"><Pause className="size-3.5" /> Pause</button>}<button onClick={onStop} className="h-9 rounded-lg bg-destructive px-3 text-xs font-bold text-destructive-foreground">Stop</button></div>
     </div>
+    <p className="mt-2 text-[10px] text-muted-foreground">Session P/L: <span className={sessionPl < 0 ? 'text-destructive' : 'text-success'}>{sessionPl >= 0 ? '+' : ''}{sessionPl.toFixed(2)} USDT</span> · Stop loss {robot.stopLoss} · Take profit {robot.takeProfit} USDT</p>
     {!compact && <p className="mt-2 text-[10px] leading-4 text-muted-foreground">Pausing or stopping prevents new orders. An open binary contract settles at expiry; an open market position remains available to close from Trade Activity.</p>}
   </div>;
 }
@@ -449,7 +506,7 @@ function MarketScannerPage({ binary, symbol, prices, price, binaryType, barrier,
       {scanResult && <section className="rounded-2xl border border-border p-4"><h2 className="text-sm font-bold">Scan results</h2><p className="mt-1 text-[11px] text-muted-foreground">Compared trend-following and reversal rules against {prices.length.toLocaleString()} samples for {symbol}.</p><div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-xl bg-muted/50 p-3"><div className="text-[10px] text-muted-foreground">Trend rule score</div><div className="mt-1 text-lg font-bold">{scanResult.trend}%</div></div><div className="rounded-xl bg-muted/50 p-3"><div className="text-[10px] text-muted-foreground">Reversal rule score</div><div className="mt-1 text-lg font-bold">{scanResult.reverse}%</div></div></div><div className="mt-3 flex items-center justify-between rounded-xl border border-border px-3 py-2 text-xs"><span>Current direction</span><b className={scanResult.direction === 'bullish' ? 'text-blue-500' : 'text-red-500'}>{scanResult.direction.toUpperCase()}</b></div><div className="mt-2 flex items-center justify-between rounded-xl border border-border px-3 py-2 text-xs"><span>Selected strategy</span><b>{scanResult.strategy === 'trend' ? 'Trend following' : scanResult.strategy === 'reverse' ? 'Reversal strategy' : 'Random direction'}</b></div></section>}
       <p className="rounded-xl bg-muted/50 p-3 text-[10px] leading-4 text-muted-foreground">This scanner compares configured rules with recent prices. It is not connected to an external AI service, and past results do not predict future outcomes.</p>
     </div></div>
-    <footer className="shrink-0 border-t border-border bg-background p-3 sm:px-6"><div className="mx-auto max-w-3xl">{running ? <RobotTradeControls robot={{ ...robot, paused }} onPause={onPause} onResume={onResume} onStop={onStop} /> : scanResult ? <div className="flex gap-2"><button onClick={scan} disabled={scanning} className="h-11 flex-1 rounded-xl border border-border text-xs font-semibold">Scan again</button><button onClick={() => onStart({ symbol, strategy: scanResult.strategy, stake, lots, binaryType, barrier, binaryDurationUnit: binaryType === 'up_down' ? 'm' : 't', binaryDurationValue: expiry, stopLoss, takeProfit, scannerMode: 'entry', recoveryMultiplier })} className="h-11 flex-[1.4] rounded-xl bg-primary text-xs font-bold text-primary-foreground">Start auto trading</button></div> : <button onClick={scan} disabled={scanning || prices.length < 10} className="h-11 w-full rounded-xl bg-primary text-xs font-bold text-primary-foreground disabled:opacity-50">{scanning ? 'Scanning recent prices…' : 'Scan market'}</button>}</div></footer>
+    <footer className="shrink-0 border-t border-border bg-background p-3 sm:px-6"><div className="mx-auto max-w-3xl">{running ? <RobotTradeControls robot={{ ...robot, paused }} sessionPl={robotSession(state, trades).pl} onPause={onPause} onResume={onResume} onStop={onStop} /> : scanResult ? <div className="flex gap-2"><button onClick={scan} disabled={scanning} className="h-11 flex-1 rounded-xl border border-border text-xs font-semibold">Scan again</button><button onClick={() => onStart({ symbol, strategy: scanResult.strategy, stake, lots, binaryType, barrier, binaryDurationUnit: binaryType === 'up_down' ? 'm' : 't', binaryDurationValue: expiry, stopLoss, takeProfit, scannerMode: 'entry', recoveryMultiplier })} className="h-11 flex-[1.4] rounded-xl bg-primary text-xs font-bold text-primary-foreground">Start auto trading</button></div> : <button onClick={scan} disabled={scanning || prices.length < 10} className="h-11 w-full rounded-xl bg-primary text-xs font-bold text-primary-foreground disabled:opacity-50">{scanning ? 'Scanning recent prices…' : 'Scan market'}</button>}</div></footer>
   </main>;
 }
 
@@ -727,7 +784,7 @@ function StakeInput({ t, className }: { t: ReturnType<typeof useTicket>; classNa
   );
 }
 
-function TradePanel({ symbol, marketSource, binary = false, binaryType, setBinaryType, barrier, setBarrier, robot, onPause, onResume, onStop, onOpenScanner }: { symbol: string; marketSource: 'okx' | 'inhouse'; binary?: boolean; binaryType: BinaryContractType; setBinaryType: (type: BinaryContractType) => void; barrier: number; setBarrier: (digit: number) => void; robot: RobotConfig; onPause: () => void; onResume: () => void; onStop: () => void; onOpenScanner: () => void }) {
+function TradePanel({ symbol, marketSource, binary = false, binaryType, setBinaryType, barrier, setBarrier, robot, sessionPl, onPause, onResume, onStop, onOpenScanner }: { symbol: string; marketSource: 'okx' | 'inhouse'; binary?: boolean; binaryType: BinaryContractType; setBinaryType: (type: BinaryContractType) => void; barrier: number; setBarrier: (digit: number) => void; robot: RobotConfig; sessionPl: number; onPause: () => void; onResume: () => void; onStop: () => void; onOpenScanner: () => void }) {
   useTick();
   const t = useTicket(symbol, marketSource, binary);
   const q = getQuote(symbol);
@@ -737,7 +794,7 @@ function TradePanel({ symbol, marketSource, binary = false, binaryType, setBinar
   const labels = binary ? binaryType === 'even_odd' ? ['EVEN', 'ODD'] : binaryType === 'over_under' ? [`OVER ${barrier}`, `UNDER ${barrier}`] : binaryType === 'matches_differs' ? [`MATCH ${barrier}`, `DIFFER ${barrier}`] : ['UP', 'DOWN'] : ['SELL', 'BUY'];
   const settlementType = binary ? binaryType : undefined;
   const binaryReady = !binary || Boolean(buyQuote.quote && sellQuote.quote);
-  if (robot.running && robot.mode === (binary ? 'binary' : 'market')) return <div className="shrink-0 border-t border-border bg-background px-[13px] py-2"><RobotTradeControls robot={robot} onPause={onPause} onResume={onResume} onStop={onStop} compact /></div>;
+  if (robot.running && robot.mode === (binary ? 'binary' : 'market')) return <div className="shrink-0 border-t border-border bg-background px-[13px] py-2"><RobotTradeControls robot={robot} sessionPl={sessionPl} onPause={onPause} onResume={onResume} onStop={onStop} compact /></div>;
 
   return (
     <div className="shrink-0 border-t border-border px-[13px] pb-[8.5px] pt-[8px]">
@@ -837,7 +894,7 @@ function BigTradeButton({ variant, label, price, onClick, disabled = false }: { 
   );
 }
 
-function ManualTrade({ symbol, marketSource, binary = false, binaryType, setBinaryType, barrier, setBarrier, robot, onPause, onResume, onStop, onOpenScanner }: { symbol: string; marketSource: 'okx' | 'inhouse'; binary?: boolean; binaryType: BinaryContractType; setBinaryType: (type: BinaryContractType) => void; barrier: number; setBarrier: (digit: number) => void; robot: RobotConfig; onPause: () => void; onResume: () => void; onStop: () => void; onOpenScanner: () => void }) {
+function ManualTrade({ symbol, marketSource, binary = false, binaryType, setBinaryType, barrier, setBarrier, robot, sessionPl, onPause, onResume, onStop, onOpenScanner }: { symbol: string; marketSource: 'okx' | 'inhouse'; binary?: boolean; binaryType: BinaryContractType; setBinaryType: (type: BinaryContractType) => void; barrier: number; setBarrier: (digit: number) => void; robot: RobotConfig; sessionPl: number; onPause: () => void; onResume: () => void; onStop: () => void; onOpenScanner: () => void }) {
   useTick();
   const t = useTicket(symbol, marketSource, binary);
   const q = getQuote(symbol);
@@ -847,7 +904,7 @@ function ManualTrade({ symbol, marketSource, binary = false, binaryType, setBina
   const binaryReady = !binary || Boolean(buyQuote.quote && sellQuote.quote);
   const labels = binary ? binaryType === 'even_odd' ? ['EVEN', 'ODD'] : binaryType === 'over_under' ? [`OVER ${barrier}`, `UNDER ${barrier}`] : binaryType === 'matches_differs' ? [`MATCH ${barrier}`, `DIFFER ${barrier}`] : ['UP', 'DOWN'] : ['SELL', 'BUY'];
   const settlementType = binary ? binaryType : undefined;
-  if (robot.running && robot.mode === (binary ? 'binary' : 'market')) return <aside aria-label="Automated trade controls" className="flex w-[262px] shrink-0 flex-col border-l border-border bg-background px-[13px] pt-[11px]"><h2 className="text-[17px] font-bold">Auto trading</h2><div className="mt-3"><RobotTradeControls robot={robot} onPause={onPause} onResume={onResume} onStop={onStop} /></div></aside>;
+  if (robot.running && robot.mode === (binary ? 'binary' : 'market')) return <aside aria-label="Automated trade controls" className="flex w-[262px] shrink-0 flex-col border-l border-border bg-background px-[13px] pt-[11px]"><h2 className="text-[17px] font-bold">Auto trading</h2><div className="mt-3"><RobotTradeControls robot={robot} sessionPl={sessionPl} onPause={onPause} onResume={onResume} onStop={onStop} /></div></aside>;
   return (
     <aside aria-label="Manual trade" className="flex w-[262px] shrink-0 flex-col overflow-y-auto border-l border-border bg-background px-[15px] pt-[11px]">
       <h2 className="text-[17px] font-bold leading-[22px]">Manual trade</h2>

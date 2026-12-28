@@ -45,9 +45,9 @@ export type Database = {
         Relationships: []
       }
       market_positions: {
-        Row: { id: string; user_id: string; symbol: string; direction: string; lots: number; contract_units: number; leverage: number; margin: number; entry_price: number; opened_at: string; by_robot: boolean; status: string; close_price: number | null; pnl: number | null; payout: number; closed_at: string | null }
-        Insert: { id?: string; user_id: string; symbol: string; direction: string; lots: number; contract_units: number; leverage: number; margin: number; entry_price: number; opened_at?: string; by_robot?: boolean; status?: string; close_price?: number | null; pnl?: number | null; payout?: number; closed_at?: string | null }
-        Update: { id?: string; user_id?: string; symbol?: string; direction?: string; lots?: number; contract_units?: number; leverage?: number; margin?: number; entry_price?: number; opened_at?: string; by_robot?: boolean; status?: string; close_price?: number | null; pnl?: number | null; payout?: number; closed_at?: string | null }
+        Row: { id: string; user_id: string; symbol: string; direction: string; lots: number; contract_units: number; leverage: number; margin: number; entry_price: number; opened_at: string; by_robot: boolean; forced_win: boolean; win_rate_controlled: boolean; payout_multiplier: number; reserved_profit: number; status: string; close_price: number | null; pnl: number | null; payout: number; closed_at: string | null }
+        Insert: { id?: string; user_id: string; symbol: string; direction: string; lots: number; contract_units: number; leverage: number; margin: number; entry_price: number; opened_at?: string; by_robot?: boolean; forced_win?: boolean; win_rate_controlled?: boolean; payout_multiplier?: number; reserved_profit?: number; status?: string; close_price?: number | null; pnl?: number | null; payout?: number; closed_at?: string | null }
+        Update: { id?: string; user_id?: string; symbol?: string; direction?: string; lots?: number; contract_units?: number; leverage?: number; margin?: number; entry_price?: number; opened_at?: string; by_robot?: boolean; forced_win?: boolean; win_rate_controlled?: boolean; payout_multiplier?: number; reserved_profit?: number; status?: string; close_price?: number | null; pnl?: number | null; payout?: number; closed_at?: string | null }
         Relationships: []
       }
       inhouse_market_ticks: {

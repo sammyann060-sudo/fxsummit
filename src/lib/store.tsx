@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { getPracticePrice, getQuote, hasFreshMarketQuote, startFeed, subscribeFeed, setMarketQuote } from "./feed";
+import { clearMarketQuotes, getPracticePrice, getQuote, hasFreshMarketQuote, startFeed, subscribeFeed, setMarketQuote } from "./feed";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from '@/integrations/supabase/types';
 import {
@@ -582,7 +582,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       placeTrade,
       openPosition,
       closePosition,
-      setAccountMode: (mode) => commit({ ...ref.current, accountMode: mode, active: 'USDT', robot: { ...ref.current.robot, running: false } }),
+      setAccountMode: (mode) => {
+        if (mode === 'demo') clearMarketQuotes();
+        commit({ ...ref.current, accountMode: mode, active: 'USDT', robot: { ...ref.current.robot, running: false } });
+      },
       setTheme: (t) => commit({ ...ref.current, theme: t }),
       setName: (n) => {
         commit({ ...ref.current, name: n });

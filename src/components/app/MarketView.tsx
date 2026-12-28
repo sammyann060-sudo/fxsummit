@@ -8,7 +8,7 @@ import { PriceChart, type ChartApi, type ChartKind, type Indicators } from "@/co
 import { ChartDrawings, type Drawing, type Tool } from "@/components/app/ChartDrawings";
 import { AccountIcon, ChartTypeIcons, SymbolIcon, TVMark, ToolIcons, ToolbarIcons } from "@/components/app/icons";
 import { robotSession, useStore, useTick, type RobotConfig, type Trade } from "@/lib/store";
-import { buildPracticeHistory, clearMarketQuote, getQuote, hasFreshMarketQuote, setMarketQuote } from "@/lib/feed";
+import { buildPracticeHistory, clearMarketQuotes, getQuote, hasFreshMarketQuote, setMarketQuote } from "@/lib/feed";
 import { getInhouseMarketHistory, getInhouseMarketQuote } from "@/lib/real-trading.functions";
 import { getSymbol } from "@/lib/symbols";
 import { InstrumentPicker } from "@/components/app/InstrumentPicker";
@@ -77,7 +77,7 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
   const loadMarketHistory = useServerFn(getInhouseMarketHistory);
 
   useEffect(() => {
-    if (accountMode !== 'real' || !user) { clearMarketQuote(symbol); setQuoteStatus('idle'); setQuoteError(''); return; }
+    if (accountMode !== 'real' || !user) { clearMarketQuotes(); setQuoteStatus('idle'); setQuoteError(''); return; }
     let active = true;
     setQuoteStatus('connecting');
     setQuoteError('');

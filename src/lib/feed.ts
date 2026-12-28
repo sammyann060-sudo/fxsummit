@@ -8,6 +8,12 @@ const practicePrices: Record<string, number> = Object.fromEntries(SYMBOLS.map((s
 const practiceOpens: Record<string, number> = Object.fromEntries(SYMBOLS.map((symbol, index) => [symbol.id, symbol.base * (1 + ([0.0053, -0.0007, -0.0029, -0.0023, 0.0011, -0.0078][index] ?? 0))]));
 const listeners = new Set<Listener>();
 let timer: ReturnType<typeof setInterval> | null = null;
+const MAX_MARKET_QUOTE_AGE_MS = 5_000;
+
+function freshMarketQuote(id: string) {
+  const quote = marketQuotes[id];
+  return quote && Date.now() - quote.timestamp <= MAX_MARKET_QUOTE_AGE_MS ? quote : undefined;
+}
 
 function tick() {
   for (const symbol of SYMBOLS) {
@@ -16,7 +22,10 @@ function tick() {
     const v = Math.max(Number.EPSILON, Math.random());
     const normal = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
     const drift = (symbol.base - price) * 0.002;
-    practicePrices[symbol.id] = Math.max(Number.EPSILON, price + drift + price * symbol.vol * normal);
+    const rawMove = drift + price * symbol.vol * normal;
+    const maxMove = price * symbol.vol * 4;
+    const boundedMove = Math.min(maxMove, Math.max(-maxMove, rawMove));
+    practicePrices[symbol.id] = Math.max(Number.EPSILON, price + boundedMove);
   }
   listeners.forEach((l) => l());
 }
@@ -34,7 +43,7 @@ export function subscribeFeed(l: Listener) {
 }
 
 export function getPrice(id: string): number {
-  const live = marketQuotes[id];
+  const live = freshMarketQuote(id);
   return live?.mid ?? getPracticePrice(id);
 }
 
@@ -44,7 +53,7 @@ export function getPracticePrice(id: string): number {
 
 export function setMarketQuote(id: string, mid: number, bid: number, ask: number, timestamp: number) {
   if (![mid, bid, ask, timestamp].every(Number.isFinite) || mid <= 0 || bid <= 0 || ask <= 0 || timestamp > Date.now() + 1000 || Date.now() - timestamp > 5000) return;
-  marketQuotes[id] = { mid, bid, ask, timestamp, open: marketQuotes[id]?.open ?? mid };
+  marketQuotes[id] = { mid, bid, ask, timestamp, open: freshMarketQuote(id)?.open ?? mid };
   listeners.forEach((listener) => listener());
 }
 
@@ -53,13 +62,17 @@ export function clearMarketQuote(id: string) {
   listeners.forEach((listener) => listener());
 }
 
+export function clearMarketQuotes() {
+  for (const id of Object.keys(marketQuotes)) delete marketQuotes[id];
+  listeners.forEach((listener) => listener());
+}
+
 export function hasFreshMarketQuote(id: string) {
-  const quote = marketQuotes[id];
-  return !!quote && Date.now() - quote.timestamp <= 5000;
+  return Boolean(freshMarketQuote(id));
 }
 
 export function getQuote(id: string) {
-  const live = marketQuotes[id];
+  const live = freshMarketQuote(id);
   if (live) {
     const change = live.mid - live.open;
     return { mid: live.mid, bid: live.bid, ask: live.ask, change, changePct: (change / live.open) * 100 };

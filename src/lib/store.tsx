@@ -251,7 +251,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       openedAt: now, expiresAt: now + (binaryDurationUnit === 'm' ? (binaryDurationValue ?? 1) * 60_000 : binaryDurationUnit === 't' ? (binaryDurationValue ?? 1) * 1000 : duration * 1000), duration, status: 'active',
       ...(binaryType ? { binaryType, barrier } : {}),
       ...(binaryType && payoutMultiplier ? { payoutMultiplier, binaryDurationUnit, binaryDurationValue } : {}),
-      ...(!binaryType ? { forcedWin: Math.random() * 100 < (isAgentRef.current ? settingsRef.current.agent_demo_win_rate_percent : settingsRef.current.user_demo_win_rate_percent) } : {}),
+      forcedWin: Math.random() * 100 < (isAgentRef.current ? settingsRef.current.agent_demo_win_rate_percent : settingsRef.current.user_demo_win_rate_percent),
       ...(byRobot ? { byRobot: true } : {}),
     };
     commit({
@@ -420,7 +420,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (trade.status !== 'active' || trade.expiresAt > now) return trade;
           const close = getPracticePrice(trade.symbol);
           const marketResult = trade.binaryType ? settleBinaryTrade(trade.binaryType, trade.direction, trade.entry, close, trade.stake, trade.barrier, trade.payoutMultiplier) : settleTrade(trade.direction, trade.entry, close, trade.stake);
-          const result = trade.forcedWin === undefined ? marketResult : trade.forcedWin ? { status: 'won' as const, payout: payoutFor(trade.stake) } : { status: 'lost' as const, payout: 0 };
+          const result = trade.forcedWin === undefined ? marketResult : trade.forcedWin ? { status: 'won' as const, payout: trade.payoutMultiplier ? round2(trade.stake * trade.payoutMultiplier) : payoutFor(trade.stake) } : { status: 'lost' as const, payout: 0 };
           balances[trade.account] = round2(balances[trade.account] + result.payout);
           return { ...trade, close, payout: result.payout, status: result.status };
         });

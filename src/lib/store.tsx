@@ -143,7 +143,21 @@ function mergeSaved(saved: Partial<AppState>): AppState {
   const base = freshState();
   const robot = { ...base.robot, ...(saved.robot ?? {}), running: false, paused: saved.robot?.paused ?? false };
   if (!SYMBOLS.some((symbol) => symbol.id === robot.symbol)) robot.symbol = 'BTCUSD';
-  return { ...base, ...saved, active: 'USDT', userId: saved.userId ?? base.userId, name: saved.name ?? base.name, theme: saved.theme ?? base.theme, robot };
+  const trades = (saved.trades ?? base.trades).map((trade) => {
+    if (!trade.positionMode || trade.status === 'active' || trade.close === undefined) return trade;
+    const margin = trade.margin ?? trade.stake;
+    const pnl = Math.max(-margin, positionPnl(trade.symbol, trade.direction, trade.lots ?? 0, trade.entry, trade.close));
+    const payout = Math.max(0, round2(margin + pnl));
+    return { ...trade, payout, status: pnl > 0 ? 'won' as const : pnl < 0 ? 'lost' as const : 'draw' as const };
+  });
+  const previousPayouts = new Map((saved.trades ?? []).filter((trade) => trade.positionMode && trade.status !== 'active' && trade.close !== undefined).map((trade) => [trade.id, trade.payout ?? 0]));
+  const balanceAdjustments: Record<AccountId, number> = { USD: 0, USDT: 0 };
+  for (const trade of trades) if (trade.positionMode && trade.status !== 'active' && trade.close !== undefined) {
+    balanceAdjustments[trade.account] += (trade.payout ?? 0) - (previousPayouts.get(trade.id) ?? 0);
+  }
+  const balances = { ...base.balances, ...(saved.balances ?? {}) };
+  for (const account of ['USD', 'USDT'] as const) balances[account] = round2(Math.max(0, balances[account] + balanceAdjustments[account]));
+  return { ...base, ...saved, balances, trades, active: 'USDT', userId: saved.userId ?? base.userId, name: saved.name ?? base.name, theme: saved.theme ?? base.theme, robot };
 }
 
 /** Robot trades in the current session and their combined profit or loss. */
@@ -284,9 +298,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const margin = positionMargin(symbol, entry, lots);
     if (margin > current.balances[current.active]) return `Insufficient funds. Required margin: ${margin.toFixed(2)} ${current.active}`;
     const now = Date.now();
-    const winRate = isAgentRef.current ? settingsRef.current.agent_demo_win_rate_percent : settingsRef.current.user_demo_win_rate_percent;
-    const payoutMultiplier = winRate <= 0 ? 1 : Math.max(1, settingsRef.current.real_rtp_target_percent / winRate);
-    const position: Trade = { id: uid(12), symbol, direction, stake: margin, margin, lots, positionMode: true, entry, account: current.active, openedAt: now, expiresAt: Number.POSITIVE_INFINITY, duration: 0, status: 'active', forcedWin: winRate >= 100 || (winRate > 0 && Math.random() * 100 < winRate), payoutMultiplier, ...(byRobot ? { byRobot: true, robotLossLimit } : {}) };
+    const position: Trade = { id: uid(12), symbol, direction, stake: margin, margin, lots, positionMode: true, entry, account: current.active, openedAt: now, expiresAt: Number.POSITIVE_INFINITY, duration: 0, status: 'active', ...(byRobot ? { byRobot: true, robotLossLimit } : {}) };
     commit({ ...current, balances: { ...current.balances, [current.active]: round2(current.balances[current.active] - margin) }, trades: [position, ...current.trades].slice(0, 300) });
     toast.success('Position opened', { description: `${direction.toUpperCase()} ${symbol} | ${lots.toFixed(2)} lots | Margin ${margin.toFixed(2)} ${current.active}` });
     return null;
@@ -313,9 +325,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const close = getPracticePrice(position.symbol);
     const marketPnl = positionPnl(position.symbol, position.direction, position.lots ?? 0, position.entry, close);
     const margin = position.margin ?? position.stake;
-    const pnl = position.forcedWin === undefined
-      ? marketPnl
-      : position.forcedWin ? round2(margin * ((position.payoutMultiplier ?? 1) - 1)) : -Math.min(margin, position.byRobot && position.robotLossLimit && position.robotLossLimit > 0 ? position.robotLossLimit : margin);
+    const pnl = Math.max(-margin, marketPnl);
     const returned = Math.max(0, round2(margin + pnl));
     const status: TradeStatus = pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'draw';
     const trades = current.trades.map((trade) => trade.id === id ? { ...trade, close, payout: returned, status } : trade);

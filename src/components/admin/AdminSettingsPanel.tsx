@@ -41,7 +41,7 @@ export function AdminSettingsPanel({ settings, setSettings, audit, busy, onSave,
     </section>
 
     <section className="space-y-4 rounded-xl border border-border bg-card p-4">
-      <div><h2 className="text-lg font-semibold">Trade economics</h2><p className="mt-1 text-sm text-muted-foreground">Win-rate controls apply to new demo and live trades, including lot-size positions. RTP sets the payout multiplier against the position’s reserved margin.</p></div>
+      <div><h2 className="text-lg font-semibold">Trade economics</h2><p className="mt-1 text-sm text-muted-foreground">Win-rate and RTP controls apply to new fixed-payout demo and live contracts. Lot-size market positions settle from their actual entry and exit prices.</p></div>
       <label className="block max-w-sm space-y-2 text-sm font-medium">Pricing model preset<Select value={settings.real_pricing_model} onValueChange={(value) => {
         if (value === 'standard') patchSettings({ real_pricing_model: 'standard', real_rtp_target_percent: 95, real_win_rate_target_percent: 55.8824, user_real_win_rate_percent: 55.8824, agent_real_win_rate_percent: 55.8824 });
         else if (value === 'conservative') patchSettings({ real_pricing_model: 'conservative', real_rtp_target_percent: 90, real_win_rate_target_percent: 55.8824, user_real_win_rate_percent: 55.8824, agent_real_win_rate_percent: 55.8824 });
@@ -58,7 +58,7 @@ export function AdminSettingsPanel({ settings, setSettings, audit, busy, onSave,
         <Metric label="Normal user real win payout" value={userRealMultiplier} suffix="x"/>
         <Metric label="Agent real win payout" value={agentRealMultiplier} suffix="x"/>
       </div>
-      <p className="text-xs leading-5 text-muted-foreground">Each new trade receives the applicable normal-user or agent win rate. A winning lot-size position pays the RTP-based multiplier on its reserved margin; a losing position loses that margin. New positions use these settings when they open.</p>
+      <p className="text-xs leading-5 text-muted-foreground">Each new fixed-payout contract receives the applicable normal-user or agent win rate and RTP multiplier. Lot-size positions use lots, direction, and market price movement to calculate profit or loss; these settings do not replace that result.</p>
     </section>
 
     <section className="space-y-4 rounded-xl border border-border bg-card p-4">

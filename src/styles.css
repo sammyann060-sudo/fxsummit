@@ -328,3 +328,6 @@
 @media (prefers-reduced-motion: reduce) {
   .binary-digit-pop, .digit-result-win, .digit-result-loss { animation: none; }
 }
+
+/* Keep the app canvas sized consistently after stylesheet reloads. */
+body { min-height: 100dvh; }

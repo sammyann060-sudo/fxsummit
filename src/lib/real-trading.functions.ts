@@ -168,7 +168,7 @@ export const placeRealTrade = createServerFn({ method: 'POST' }).middleware([req
   if (![5, 10, 15, 30, 60, 120, 300].includes(data.duration)) throw new Error('Choose a supported trade duration');
   if (data.binaryType && data.binaryType !== 'up_down' && data.barrier === undefined) throw new Error('Choose the digit for this contract');
   if (data.binaryType && (data.payoutMultiplier === undefined || data.binaryDurationUnit === undefined || data.binaryDurationValue === undefined)) throw new Error('A current Deriv payout quote is required to place this binary contract');
-  const derivQuote = data.binaryType ? await requestDerivBinaryQuote({ symbol: data.symbol, type: data.binaryType, direction: data.direction, barrier: data.barrier, amount: data.stake, duration: data.binaryDurationValue! }) : undefined;
+  const derivQuote = data.binaryType ? await requestDerivBinaryQuote({ symbol: data.symbol, type: data.binaryType, direction: data.direction, barrier: data.barrier, amount: data.stake, duration: data.binaryDurationValue!, durationUnit: data.binaryDurationUnit }) : undefined;
   const db = serviceDatabase();
   const quote = await marketQuote(db, data.symbol, data.marketSource);
   if (data.marketSource === 'okx' && Date.now() - quote.timestamp > 5000) throw new Error('The OKX quote is stale; wait for a fresh market update');

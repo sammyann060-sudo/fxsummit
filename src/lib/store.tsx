@@ -471,7 +471,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (robotSubmitPending.current) return;
           robotSubmitPending.current = true;
           const contractDuration = r.binaryDurationUnit === 'm' ? r.binaryDurationValue * 60 : DURATIONS[0];
-          void requestBinaryQuoteRef.current({ data: { symbol: r.symbol, type: r.binaryType, direction: dir, barrier: r.barrier, amount: orderStake, duration: r.binaryDurationValue } })
+          void requestBinaryQuoteRef.current({ data: { symbol: r.symbol, type: r.binaryType, direction: dir, barrier: r.barrier, amount: orderStake, duration: r.binaryDurationValue, durationUnit: r.binaryDurationUnit } })
             .then(async (payout) => {
               const details = { binaryType: r.binaryType, barrier: r.barrier, payoutMultiplier: payout.multiplier, binaryDurationUnit: r.binaryDurationUnit, binaryDurationValue: r.binaryDurationValue };
               const error = cur.accountMode === 'real'

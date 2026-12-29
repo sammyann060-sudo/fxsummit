@@ -431,7 +431,7 @@ function DesktopPositionsPanel({ trades }: { trades: Trade[] }) {
   const total = trades.reduce((sum, trade) => {
     const stake = trade.positionMode ? trade.margin ?? trade.stake : trade.stake;
     if (trade.status !== 'active') return sum + (trade.payout ?? 0) - stake;
-    if (trade.positionMode && (!trade.real || hasFreshMarketQuote(trade.symbol))) return sum + positionPnl(trade.symbol, trade.direction, trade.lots ?? 0, trade.entry, getPrice(trade.symbol));
+    if (trade.positionMode && (!trade.real || hasFreshMarketQuote(trade.symbol))) return sum + positionPnl(trade.symbol, trade.direction, trade.lots ?? 0, trade.entry, getQuote(trade.symbol).mid);
     return sum;
   }, 0);
   if (!visible) return <button type="button" onClick={() => setVisible(true)} className="flex h-full w-8 shrink-0 items-center justify-center border-r border-border bg-background text-xs font-bold text-muted-foreground hover:bg-muted"><span className="[writing-mode:vertical-rl]">Positions</span></button>;
@@ -442,7 +442,7 @@ function DesktopPositionsPanel({ trades }: { trades: Trade[] }) {
     <div className="min-h-0 flex-1 overflow-y-auto p-2">
       {!list.length ? <p className="px-3 py-8 text-center text-xs text-muted-foreground">{tab === 'open' ? 'No open positions' : 'No closed trades yet'}</p> : <div className="space-y-2">{list.slice(0, 100).map((trade) => {
         const stake = trade.positionMode ? trade.margin ?? trade.stake : trade.stake;
-        const price = !trade.real || hasFreshMarketQuote(trade.symbol) ? getPrice(trade.symbol) : undefined;
+        const price = !trade.real || hasFreshMarketQuote(trade.symbol) ? getQuote(trade.symbol).mid : undefined;
         const pnl = trade.status === 'active' ? trade.positionMode && price !== undefined ? positionPnl(trade.symbol, trade.direction, trade.lots ?? 0, trade.entry, price) : undefined : (trade.payout ?? 0) - stake;
         const remaining = Math.max(0, Math.ceil((trade.expiresAt - Date.now()) / 1000));
         return <article key={trade.id} className="rounded-xl border border-border bg-card px-3 py-3">

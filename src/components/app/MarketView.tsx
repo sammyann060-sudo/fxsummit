@@ -167,7 +167,7 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
 
   return (
     <div className="relative flex h-full min-h-0 min-w-0 flex-1">
-    {desktop && !binary && <DesktopPositionsPanel trades={accountMode === 'demo' ? state.trades : realTrades} />}
+    {desktop && <DesktopPositionsPanel binary={binary} trades={accountMode === 'demo' ? state.trades : realTrades} />}
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-[45px] shrink-0 items-center justify-between px-[8.5px] md:h-[60px] md:px-[20px]">
         <div className="flex min-w-0 items-center gap-3">{!desktop && <div className="scale-75"><AdminEntry /></div>}<InstrumentPicker symbol={symbol} onChange={setSymbol} binaryOnly={binary} /></div>
@@ -422,25 +422,26 @@ function BinaryMobileTransactions({ trades }: { trades: Trade[] }) {
   return <section className="mx-auto mt-3 w-full max-w-[540px] overflow-hidden rounded-2xl border border-border bg-background shadow-sm"><header className="flex items-center justify-between border-b border-border px-3 py-2.5"><div><h2 className="text-xs font-bold">Binary transactions</h2><p className="text-[9px] text-muted-foreground">Live contracts and recent results</p></div><div className="flex items-center gap-3"><button type="button" onClick={() => setResetAt(Date.now())} className="text-[10px] font-semibold text-muted-foreground">Reset</button><Link to="/trades" className="text-[10px] font-semibold text-primary">View all</Link></div></header>{binaryTrades.length ? <div className="divide-y divide-border">{binaryTrades.map((trade) => { const remaining = Math.max(0, Math.ceil((trade.expiresAt - Date.now()) / 1000)); const label = trade.binaryType === 'even_odd' ? trade.direction === 'buy' ? 'EVEN' : 'ODD' : trade.binaryType === 'over_under' ? `${trade.direction === 'buy' ? 'OVER' : 'UNDER'} ${trade.barrier ?? 5}` : trade.binaryType === 'matches_differs' ? `${trade.direction === 'buy' ? 'MATCH' : 'DIFFER'} ${trade.barrier ?? 5}` : trade.direction === 'buy' ? 'RISE' : 'FALL'; const stateLabel = trade.status === 'active' ? `Active · closes in ${remaining}s` : trade.status === 'won' ? `Won · +${Math.max(0, (trade.payout ?? 0) - trade.stake).toFixed(2)} USDT` : trade.status === 'draw' ? `Stake returned · ${(trade.payout ?? trade.stake).toFixed(2)} USDT` : `Lost · ${trade.stake.toFixed(2)} USDT`; return <div key={trade.id} className="flex items-center gap-2.5 px-3 py-2.5"><span className={cn('grid size-8 shrink-0 place-items-center rounded-full text-[8px] font-black text-white', trade.status === 'active' ? 'bg-primary' : trade.status === 'won' ? 'bg-blue-500' : trade.status === 'lost' ? 'bg-destructive' : 'bg-muted-foreground')}>{trade.symbol}</span><div className="min-w-0 flex-1"><div className="truncate text-[11px] font-bold">{label} · {trade.stake.toFixed(2)} USDT</div><div className={cn('mt-0.5 text-[9px] font-semibold', trade.status === 'active' ? 'text-primary' : trade.status === 'won' ? 'text-blue-500' : trade.status === 'lost' ? 'text-destructive' : 'text-muted-foreground')}>{stateLabel}</div></div><span className="shrink-0 text-[9px] text-muted-foreground">{new Date(trade.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>; })}</div> : <p className="px-3 py-5 text-center text-[10px] text-muted-foreground">Your binary transactions will appear here after you place a trade.</p>}</section>;
 }
 
-function DesktopPositionsPanel({ trades }: { trades: Trade[] }) {
+function DesktopPositionsPanel({ binary = false, trades }: { binary?: boolean; trades: Trade[] }) {
   const { closePosition } = useStore();
   const [tab, setTab] = useState<'open' | 'closed'>('open');
   const [visible, setVisible] = useState(true);
+  const [resetAt, setResetAt] = useState(0);
   const open = trades.filter((trade) => trade.status === 'active').sort((a, b) => b.openedAt - a.openedAt);
-  const closed = [...trades].filter((trade) => trade.status !== 'active').sort((a, b) => b.openedAt - a.openedAt);
+  const closed = [...trades].filter((trade) => trade.status !== 'active' && trade.openedAt >= resetAt).sort((a, b) => b.openedAt - a.openedAt);
   const total = trades.reduce((sum, trade) => {
     const stake = trade.positionMode ? trade.margin ?? trade.stake : trade.stake;
     if (trade.status !== 'active') return sum + (trade.payout ?? 0) - stake;
     if (trade.positionMode && (!trade.real || hasFreshMarketQuote(trade.symbol))) return sum + positionPnl(trade.symbol, trade.direction, trade.lots ?? 0, trade.entry, getQuote(trade.symbol).mid);
     return sum;
   }, 0);
-  if (!visible) return <button type="button" onClick={() => setVisible(true)} className="flex h-full w-8 shrink-0 items-center justify-center border-r border-border bg-background text-xs font-bold text-muted-foreground hover:bg-muted"><span className="[writing-mode:vertical-rl]">Positions</span></button>;
+  if (!visible) return <button type="button" onClick={() => setVisible(true)} className="flex h-full w-8 shrink-0 items-center justify-center border-r border-border bg-background text-xs font-bold text-muted-foreground hover:bg-muted"><span className="[writing-mode:vertical-rl]">{binary ? 'Trades' : 'Positions'}</span></button>;
   const list = tab === 'open' ? open : closed;
   return <aside className="flex h-full min-h-0 w-[min(300px,24vw)] min-w-[250px] shrink-0 flex-col border-r border-border bg-background">
-    <header className="flex h-[60px] shrink-0 items-center justify-between border-b border-border px-4"><h2 className="text-base font-bold">Positions</h2><div className="flex items-center gap-2"><Link to="/trades" className="text-xs font-semibold text-primary">All trades</Link><button type="button" aria-label="Hide positions panel" onClick={() => setVisible(false)} className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted"><X className="size-4"/></button></div></header>
+    <header className="flex h-[60px] shrink-0 items-center justify-between border-b border-border px-4"><h2 className="text-base font-bold">{binary ? 'Trades' : 'Positions'}</h2><div className="flex items-center gap-2"><button type="button" onClick={() => setResetAt(Date.now())} className="text-xs font-semibold text-muted-foreground">Reset</button><Link to="/trades" className="text-xs font-semibold text-primary">All trades</Link><button type="button" aria-label="Hide positions panel" onClick={() => setVisible(false)} className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted"><X className="size-4"/></button></div></header>
     <div className="grid h-12 shrink-0 grid-cols-2 border-b border-border"><button onClick={() => setTab('open')} className={cn('border-b-2 text-sm font-semibold', tab === 'open' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground')}>Open <span className="ml-1 text-xs">{open.length}</span></button><button onClick={() => setTab('closed')} className={cn('border-b-2 text-sm font-semibold', tab === 'closed' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground')}>Closed <span className="ml-1 text-xs">{closed.length}</span></button></div>
     <div className="min-h-0 flex-1 overflow-y-auto p-2">
-      {!list.length ? <p className="px-3 py-8 text-center text-xs text-muted-foreground">{tab === 'open' ? 'No open positions' : 'No closed trades yet'}</p> : <div className="space-y-2">{list.slice(0, 100).map((trade) => {
+      {!list.length ? <p className="px-3 py-8 text-center text-xs text-muted-foreground">{tab === 'open' ? (binary ? 'No open trades' : 'No open positions') : 'No closed trades yet'}</p> : <div className="space-y-2">{list.slice(0, 100).map((trade) => {
         const stake = trade.positionMode ? trade.margin ?? trade.stake : trade.stake;
         const price = !trade.real || hasFreshMarketQuote(trade.symbol) ? getQuote(trade.symbol).mid : undefined;
         const pnl = trade.status === 'active' ? trade.positionMode && price !== undefined ? positionPnl(trade.symbol, trade.direction, trade.lots ?? 0, trade.entry, price) : undefined : (trade.payout ?? 0) - stake;
@@ -451,7 +452,7 @@ function DesktopPositionsPanel({ trades }: { trades: Trade[] }) {
         </article>;
       })}</div>}
     </div>
-    <footer className="shrink-0 border-t border-border px-4 py-3"><div className="text-[10px] font-semibold text-muted-foreground">{open.length} open position{open.length === 1 ? '' : 's'}</div><div className="mt-1 flex items-center justify-between text-xs font-bold"><span>Total P/L</span><span className={cn('tabular-nums', total > 0 ? 'text-success' : total < 0 ? 'text-destructive' : 'text-muted-foreground')}>{total >= 0 ? '+' : ''}{total.toFixed(2)} USDT</span></div></footer>
+    <footer className="shrink-0 border-t border-border px-4 py-3"><div className="text-[10px] font-semibold text-muted-foreground">{open.length} open {binary ? 'trade' : 'position'}{open.length === 1 ? '' : 's'}</div><div className="mt-1 flex items-center justify-between text-xs font-bold"><span>Total P/L</span><span className={cn('tabular-nums', total > 0 ? 'text-success' : total < 0 ? 'text-destructive' : 'text-muted-foreground')}>{total >= 0 ? '+' : ''}{total.toFixed(2)} USDT</span></div></footer>
   </aside>;
 }
 

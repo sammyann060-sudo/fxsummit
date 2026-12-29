@@ -644,9 +644,12 @@ function TradeActivityDock({ trades, desktop }: { trades: Trade[]; desktop: bool
         })}
       </div>
     </section>}
-    <button type="button" aria-expanded={open} aria-label={open ? 'Hide trade activity' : `Show trade activity${active.length ? `, ${active.length} active` : ''}`} onClick={() => setOpen((value) => !value)} className={cn('flex items-center gap-1.5 border border-border bg-popover/95 px-2.5 py-2 text-xs font-bold text-foreground shadow-lg backdrop-blur hover:bg-muted', desktop ? 'rounded-r-lg' : 'rounded-full')}>
-      <Clock3 className="size-4 text-primary"/><span>{desktop ? 'Trades' : 'Activity'}</span>{active.length > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] leading-5 text-primary-foreground">{active.length}</span>}
-    </button>
+    <div className="flex items-center gap-1">
+      {!desktop && <button type="button" onClick={() => setResetAt(Date.now())} className="rounded-full border border-border bg-popover/95 px-2.5 py-2 text-xs font-bold text-muted-foreground shadow-lg backdrop-blur hover:bg-muted">Reset</button>}
+      <button type="button" aria-expanded={open} aria-label={open ? 'Hide trade activity' : `Show trade activity${active.length ? `, ${active.length} active` : ''}`} onClick={() => setOpen((value) => !value)} className={cn('flex items-center gap-1.5 border border-border bg-popover/95 px-2.5 py-2 text-xs font-bold text-foreground shadow-lg backdrop-blur hover:bg-muted', desktop ? 'rounded-r-lg' : 'rounded-full')}>
+        <Clock3 className="size-4 text-primary"/><span>{desktop ? 'Trades' : 'Activity'}</span>{active.length > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] leading-5 text-primary-foreground">{active.length}</span>}
+      </button>
+    </div>
   </div>;
 }
 

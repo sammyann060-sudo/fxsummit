@@ -25,7 +25,8 @@ function TradesPage() {
   const { realTrades, accountMode, state, closePosition } = useStore();
   const [tab, setTab] = useState<Tab>('transactions');
   const [selected, setSelected] = useState<Trade | null>(null);
-  const allTrades = useMemo(() => [...(accountMode === 'real' ? realTrades : state.trades)].sort((a, b) => b.openedAt - a.openedAt), [accountMode, realTrades, state.trades]);
+  const [resetAt, setResetAt] = useState(0);
+  const allTrades = useMemo(() => [...(accountMode === 'real' ? realTrades : state.trades)].filter((trade) => trade.status === 'active' || trade.openedAt >= resetAt).sort((a, b) => b.openedAt - a.openedAt), [accountMode, realTrades, resetAt, state.trades]);
   const closed = allTrades.filter((trade) => trade.status !== 'active');
   const totalStake = allTrades.reduce((sum, trade) => sum + (trade.positionMode ? trade.margin ?? trade.stake : trade.stake), 0);
   const totalPayout = closed.reduce((sum, trade) => sum + (trade.payout ?? 0), 0);
@@ -69,6 +70,7 @@ function TradesPage() {
       <div className="flex gap-2 border-b border-border py-3">
         <button onClick={download} className="inline-flex h-9 items-center gap-2 rounded-md border border-primary/50 px-3 text-xs font-semibold text-primary hover:bg-primary/5"><ArrowDownToLine className="size-4"/>Download</button>
         <button onClick={() => allTrades[0] ? setSelected(allTrades[0]) : toast.message('No transaction details yet')} className="inline-flex h-9 items-center gap-2 rounded-md border border-primary/50 px-3 text-xs font-semibold text-primary hover:bg-primary/5"><FileText className="size-4"/>View detail</button>
+        <button onClick={() => setResetAt(Date.now())} className="ml-auto inline-flex h-9 items-center gap-2 rounded-md border border-border px-3 text-xs font-semibold text-muted-foreground hover:bg-muted">Reset</button>
       </div>
 
       {tab === 'transactions' && <TransactionTable trades={allTrades} onSelect={setSelected} />}

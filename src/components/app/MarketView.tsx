@@ -298,7 +298,7 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
             <ClientOnly fallback={<div className="absolute inset-0 animate-pulse bg-muted" />}>
               <PriceChart desktop={desktop} symbol={symbol} timeframe={tf} kind={kind} theme={state.theme} trades={accountMode === 'demo' ? state.trades : realTrades} indicators={indicators} onApi={onApi} onPriceHistory={setBinaryPriceHistory} practice={accountMode === 'demo'} marketSource={marketSource} />
               {binary && binaryType !== 'up_down' && <BinaryDigitStream symbol={symbol} price={quote.mid} historyPrices={binaryPriceHistory} active={accountMode === 'demo' || quoteStatus === 'connected'} practice={accountMode === 'demo'} desktop={desktop} contractType={binaryType} barrier={barrier} trades={accountMode === 'demo' ? state.trades : realTrades} onSelectDigit={setBarrier} />}
-              {(!desktop || binary) && <TradeActivityDock trades={accountMode === 'demo' ? state.trades : realTrades} desktop={desktop} />}
+              {!desktop && !binary && <TradeActivityDock trades={accountMode === 'demo' ? state.trades : realTrades} desktop={desktop} />}
               <ChartDrawings
                 api={api}
                 tool={tool}
@@ -340,7 +340,7 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
             </a>
           </div>
         </div>
-        {digitMode && !desktop && <div className="min-h-0 flex-1 overflow-y-auto bg-background p-3"><BinaryDigitStream standalone symbol={symbol} price={quote.mid} historyPrices={binaryPriceHistory} active={accountMode === 'demo' || quoteStatus === 'connected'} practice={accountMode === 'demo'} desktop={false} contractType={binaryType} barrier={barrier} trades={accountMode === 'demo' ? state.trades : realTrades} onSelectDigit={setBarrier} /><BinaryMobileTransactions trades={accountMode === 'demo' ? state.trades : realTrades} /></div>}
+        {binary && !desktop && <div className={cn('min-h-0 overflow-y-auto bg-background p-2', digitMode ? 'flex-1' : 'h-[42%] shrink-0')}><BinaryMobileTransactions trades={accountMode === 'demo' ? state.trades : realTrades} /></div>}
       </div>
 
       {!desktop && (
@@ -418,8 +418,42 @@ function Sep() {
 function BinaryMobileTransactions({ trades }: { trades: Trade[] }) {
   useTick();
   const [resetAt, setResetAt] = useState(0);
-  const binaryTrades = [...trades].filter((trade) => trade.binaryType && trade.binaryType !== 'up_down' && (trade.status === 'active' || trade.openedAt >= resetAt)).sort((a, b) => b.openedAt - a.openedAt).slice(0, 5);
-  return <section className="mx-auto mt-3 w-full max-w-[540px] overflow-hidden rounded-2xl border border-border bg-background shadow-sm"><header className="flex items-center justify-between border-b border-border px-3 py-2.5"><div><h2 className="text-xs font-bold">Binary transactions</h2><p className="text-[9px] text-muted-foreground">Live contracts and recent results</p></div><div className="flex items-center gap-3"><button type="button" onClick={() => setResetAt(Date.now())} className="text-[10px] font-semibold text-muted-foreground">Reset</button><Link to="/trades" className="text-[10px] font-semibold text-primary">View all</Link></div></header>{binaryTrades.length ? <div className="divide-y divide-border">{binaryTrades.map((trade) => { const remaining = Math.max(0, Math.ceil((trade.expiresAt - Date.now()) / 1000)); const label = trade.binaryType === 'even_odd' ? trade.direction === 'buy' ? 'EVEN' : 'ODD' : trade.binaryType === 'over_under' ? `${trade.direction === 'buy' ? 'OVER' : 'UNDER'} ${trade.barrier ?? 5}` : trade.binaryType === 'matches_differs' ? `${trade.direction === 'buy' ? 'MATCH' : 'DIFFER'} ${trade.barrier ?? 5}` : trade.direction === 'buy' ? 'RISE' : 'FALL'; const stateLabel = trade.status === 'active' ? `Active · closes in ${remaining}s` : trade.status === 'won' ? `Won · +${Math.max(0, (trade.payout ?? 0) - trade.stake).toFixed(2)} USDT` : trade.status === 'draw' ? `Stake returned · ${(trade.payout ?? trade.stake).toFixed(2)} USDT` : `Lost · ${trade.stake.toFixed(2)} USDT`; return <div key={trade.id} className="flex items-center gap-2.5 px-3 py-2.5"><span className={cn('grid size-8 shrink-0 place-items-center rounded-full text-[8px] font-black text-white', trade.status === 'active' ? 'bg-primary' : trade.status === 'won' ? 'bg-blue-500' : trade.status === 'lost' ? 'bg-destructive' : 'bg-muted-foreground')}>{trade.symbol}</span><div className="min-w-0 flex-1"><div className="truncate text-[11px] font-bold">{label} · {trade.stake.toFixed(2)} USDT</div><div className={cn('mt-0.5 text-[9px] font-semibold', trade.status === 'active' ? 'text-primary' : trade.status === 'won' ? 'text-blue-500' : trade.status === 'lost' ? 'text-destructive' : 'text-muted-foreground')}>{stateLabel}</div></div><span className="shrink-0 text-[9px] text-muted-foreground">{new Date(trade.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>; })}</div> : <p className="px-3 py-5 text-center text-[10px] text-muted-foreground">Your binary transactions will appear here after you place a trade.</p>}</section>;
+  const binaryTrades = [...trades].filter((trade) => Boolean(trade.binaryType) && (trade.status === 'active' || trade.openedAt >= resetAt)).sort((a, b) => b.openedAt - a.openedAt);
+  const settled = binaryTrades.filter((trade) => trade.status !== 'active');
+  const totalStake = binaryTrades.reduce((sum, trade) => sum + trade.stake, 0);
+  const totalPayout = settled.reduce((sum, trade) => sum + (trade.payout ?? 0), 0);
+  const wins = settled.filter((trade) => trade.status === 'won').length;
+  const losses = settled.filter((trade) => trade.status === 'lost').length;
+  const profit = settled.reduce((sum, trade) => sum + (trade.payout ?? 0) - trade.stake, 0);
+  const money = (value: number) => `${value >= 0 ? '+' : ''}${value.toFixed(2)} USDT`;
+  const outcome = (trade: Trade) => trade.status === 'active' ? `Active · closes in ${Math.max(0, Math.ceil((trade.expiresAt - Date.now()) / 1000))}s` : trade.status === 'won' ? `Won · ${money((trade.payout ?? 0) - trade.stake)}` : trade.status === 'draw' ? `Stake returned · ${(trade.payout ?? trade.stake).toFixed(2)} USDT` : `Lost · -${trade.stake.toFixed(2)} USDT`;
+  const contract = (trade: Trade) => trade.binaryType === 'even_odd' ? trade.direction === 'buy' ? 'Even' : 'Odd' : trade.binaryType === 'over_under' ? `${trade.direction === 'buy' ? 'Over' : 'Under'} ${trade.barrier ?? 5}` : trade.binaryType === 'matches_differs' ? `${trade.direction === 'buy' ? 'Match' : 'Differ'} ${trade.barrier ?? 5}` : trade.direction === 'buy' ? 'Rise' : 'Fall';
+  const detail = (label: string, value: string, tone?: string) => <div className="min-w-0"><p className="text-[11px] leading-4 text-muted-foreground">{label}</p><p className={cn('mt-0.5 truncate text-sm font-semibold tabular-nums', tone)}>{value}</p></div>;
+  return <section className="w-full overflow-hidden rounded-xl border border-border bg-background shadow-sm"><header className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5"><div><h2 className="text-sm font-bold">Binary transactions</h2><p className="text-[11px] text-muted-foreground">Live contracts and recent results</p></div><div className="flex shrink-0 items-center gap-2"><button type="button" onClick={() => setResetAt(Date.now())} className="rounded-md px-2 py-1 text-xs font-semibold text-muted-foreground hover:bg-muted">Reset</button><Link to="/trades" className="rounded-md px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/10">View all</Link></div></header>
+    <div className="space-y-2 p-2">{binaryTrades.length ? binaryTrades.map((trade) => {
+      const payout = trade.status === 'active' ? trade.stake * (trade.payoutMultiplier ?? 1) : trade.payout ?? 0;
+      const pnl = trade.status === 'active' ? undefined : (trade.payout ?? 0) - trade.stake;
+      const expiry = trade.binaryDurationValue ? `${trade.binaryDurationValue} ${trade.binaryDurationUnit === 'm' ? trade.binaryDurationValue === 1 ? 'minute' : 'minutes' : trade.binaryDurationValue === 1 ? 'tick' : 'ticks'}` : `${trade.duration}s`;
+      const type = trade.binaryType?.replace('_', ' / ') ?? 'Binary';
+      return <article key={trade.id} className="overflow-hidden rounded-xl border border-border bg-card">
+        <header className="flex items-center justify-between gap-2 bg-teal-50/80 px-3 py-2.5 dark:bg-teal-950/30"><div className="flex min-w-0 items-center gap-2"><span className={cn('grid size-8 shrink-0 place-items-center rounded-full text-[9px] font-black text-white', trade.status === 'active' ? 'bg-destructive' : trade.status === 'won' ? 'bg-blue-500' : 'bg-muted-foreground')}>{trade.symbol}</span><div className="min-w-0"><p className="truncate text-sm font-bold">{trade.symbol} · {type}</p><p className="truncate text-xs font-semibold text-foreground">{contract(trade)}</p></div></div><time className="shrink-0 text-[11px] text-muted-foreground">{new Date(trade.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></header>
+        <div className="px-3 py-3"><div className="flex items-center justify-between gap-2 border-b border-border pb-2"><span className="rounded-md bg-muted px-2 py-1 text-xs font-bold">USDT</span><span className={cn('text-xs font-bold', trade.status === 'active' ? 'text-primary' : trade.status === 'won' ? 'text-success' : trade.status === 'lost' ? 'text-destructive' : 'text-muted-foreground')}>{outcome(trade)}</span></div>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-3 pt-3 sm:grid-cols-3">
+            {detail('Total profit/loss', pnl === undefined ? 'Pending' : money(pnl), pnl === undefined ? 'text-muted-foreground' : pnl > 0 ? 'text-success' : pnl < 0 ? 'text-destructive' : undefined)}
+            {detail('Contract value', `${payout.toFixed(2)} USDT`)}
+            {detail('Stake', `${trade.stake.toFixed(2)} USDT`)}
+            {detail('Potential payout', `${payout.toFixed(2)} USDT`)}
+            {detail('Expiry', expiry)}
+            {detail('Direction', trade.direction.toUpperCase())}
+            {detail('Entry price', fmtPrice(trade.symbol, trade.entry))}
+            {detail('Exit price', trade.close === undefined ? 'Pending' : fmtPrice(trade.symbol, trade.close))}
+            {trade.barrier !== undefined && detail('Barrier digit', String(trade.barrier))}
+          </div>
+        </div>
+      </article>;
+    }) : <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">Your binary transactions will appear here after you place a trade.</p>}</div>
+    <footer className="border-t border-border bg-muted/30 p-3"><h3 className="mb-2 text-sm font-bold">Session summary</h3><div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{[['Total stake', `${totalStake.toFixed(2)} USDT`], ['Total payout', `${totalPayout.toFixed(2)} USDT`], ['No. of runs', String(binaryTrades.length)], ['Contracts lost', String(losses)], ['Contracts won', String(wins)], ['Total profit/loss', money(profit)]].map(([label, value], index) => <div key={label} className="rounded-lg bg-background px-2.5 py-2"><p className="text-[11px] leading-4 text-muted-foreground">{label}</p><p className={cn('mt-0.5 text-sm font-bold tabular-nums', index === 5 ? profit > 0 ? 'text-success' : profit < 0 ? 'text-destructive' : '' : '')}>{value}</p></div>)}</div></footer>
+  </section>;
 }
 
 function DesktopPositionsPanel({ binary = false, trades }: { binary?: boolean; trades: Trade[] }) {
@@ -435,6 +469,7 @@ function DesktopPositionsPanel({ binary = false, trades }: { binary?: boolean; t
     if (trade.positionMode && (!trade.real || hasFreshMarketQuote(trade.symbol))) return sum + positionPnl(trade.symbol, trade.direction, trade.lots ?? 0, trade.entry, getQuote(trade.symbol).mid);
     return sum;
   }, 0);
+  if (binary) return <aside className="flex h-full min-h-0 w-[min(340px,30vw)] min-w-[270px] shrink-0 flex-col border-r border-border bg-background"><div className="min-h-0 flex-1 overflow-y-auto p-2"><BinaryMobileTransactions trades={trades} /></div></aside>;
   if (!visible) return <button type="button" onClick={() => setVisible(true)} className="flex h-full w-8 shrink-0 items-center justify-center border-r border-border bg-background text-xs font-bold text-muted-foreground hover:bg-muted"><span className="[writing-mode:vertical-rl]">{binary ? 'Trades' : 'Positions'}</span></button>;
   const list = tab === 'open' ? open : closed;
   return <aside className="flex h-full min-h-0 w-[min(300px,24vw)] min-w-[250px] shrink-0 flex-col border-r border-border bg-background">

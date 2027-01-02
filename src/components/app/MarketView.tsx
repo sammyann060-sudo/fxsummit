@@ -339,7 +339,10 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
             </a>
           </div>
         </div>
-        {binary && !desktop && <div className={cn('min-h-0 overflow-y-auto bg-background p-2', digitMode ? 'flex-1' : 'h-[42%] shrink-0')}><BinaryMobileTransactions trades={accountMode === 'demo' ? state.trades : realTrades} /></div>}
+        {binary && !desktop && <div className={cn('min-h-0 overflow-y-auto bg-background p-2', digitMode ? 'flex-1' : 'h-[42%] shrink-0')}>
+          {digitMode && <BinaryDigitStream standalone symbol={symbol} price={quote.mid} historyPrices={binaryPriceHistory} active={accountMode === 'demo' || quoteStatus === 'connected'} practice={accountMode === 'demo'} desktop={false} contractType={binaryType} barrier={barrier} trades={accountMode === 'demo' ? state.trades : realTrades} onSelectDigit={setBarrier} />}
+          <BinaryMobileTransactions trades={accountMode === 'demo' ? state.trades : realTrades} />
+        </div>}
       </div>
 
       {!desktop && (

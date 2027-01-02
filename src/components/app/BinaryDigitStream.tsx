@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { binaryLastDigit, type BinaryContractType } from '@/lib/trading';
 import type { Trade } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
 const WINDOW_SIZE = 1000;
+type TickDirection = 'up' | 'down' | 'flat';
 
 export function BinaryDigitStream({
   symbol, price, historyPrices, active, practice, desktop, standalone = false,
@@ -23,11 +25,31 @@ export function BinaryDigitStream({
 }) {
   const pricesRef = useRef<number[]>([]);
   const symbolRef = useRef(symbol);
+  const directionSymbolRef = useRef(symbol);
+  const previousTickPrice = useRef<number | null>(null);
   const [sample, setSample] = useState<number[]>([]);
+  const [direction, setDirection] = useState<TickDirection>('flat');
   const [digitTrail, setDigitTrail] = useState<{ tradeId: string; digits: number[] } | null>(null);
   const [resultFlashTradeId, setResultFlashTradeId] = useState<string | null>(null);
   const lastTrailPrice = useRef<number | null>(null);
   const currentDigit = binaryLastDigit(price);
+
+  useEffect(() => {
+    if (directionSymbolRef.current !== symbol) {
+      directionSymbolRef.current = symbol;
+      previousTickPrice.current = null;
+      setDirection('flat');
+    }
+    if (!active || !Number.isFinite(price) || price <= 0) {
+      previousTickPrice.current = null;
+      return;
+    }
+    const previous = previousTickPrice.current;
+    if (previous !== price) {
+      setDirection(previous === null ? 'flat' : price > previous ? 'up' : 'down');
+      previousTickPrice.current = price;
+    }
+  }, [active, price, symbol]);
 
   useEffect(() => {
     if (symbolRef.current !== symbol) {
@@ -102,6 +124,12 @@ export function BinaryDigitStream({
         <span className="shrink-0 text-[9px] text-white/75">{practice ? 'DEMO' : 'LIVE'}</span>
       </header>
 
+      <div className={cn('mb-3 grid grid-cols-3 items-center', desktop ? 'mx-auto w-[min(330px,42%)] gap-3' : 'mx-auto w-full max-w-[310px] gap-1')} aria-label="Bearish, bullish, and current tick indicators">
+        <SignalCircle desktop={desktop} tone="down" label="BEARISH" icon={<ArrowDownRight className="size-5" strokeWidth={2.5} />} />
+        <SignalCircle desktop={desktop} tone="up" label="BULLISH" icon={<ArrowUpRight className="size-5" strokeWidth={2.5} />} />
+        <SignalCircle desktop={desktop} tone={direction} label="CURRENT" current>{active ? currentDigit : '–'}</SignalCircle>
+      </div>
+
       <div className={cn('grid w-full grid-cols-5 gap-x-1 gap-y-2 sm:grid-cols-10', desktop && 'grid-cols-10')} aria-label="Digit frequency percentages">
         {distribution.map((percentage, value) => {
           const tickerSelected = active && value === currentDigit;
@@ -151,4 +179,21 @@ export function BinaryDigitStream({
       {standalone && <p className="mt-3 text-center text-[10px] text-white/55">{hasDigitPick ? `Tap a digit to select ${contractType === 'matches_differs' ? 'match' : 'over/under'} barrier ${barrier}.` : 'The marker follows the current market tick.'}</p>}
     </section>
   );
+}
+
+function SignalCircle({ desktop, tone, label, icon, current = false, children }: { desktop: boolean; tone: TickDirection; label: string; icon?: ReactNode; current?: boolean; children?: ReactNode }) {
+  return <div className="flex min-w-0 flex-col items-center gap-1">
+    <span className={cn(
+      'grid shrink-0 place-items-center rounded-full border font-mono font-extrabold shadow-sm',
+      desktop ? 'size-10 text-sm' : 'size-8 text-xs sm:size-9',
+      tone === 'up' && 'border-emerald-400/30 bg-emerald-500 text-white',
+      tone === 'down' && 'border-rose-400/30 bg-rose-500 text-white',
+      tone === 'flat' && 'border-sky-400/30 bg-sky-600 text-white',
+      current && 'binary-digit-pop ring-2 ring-offset-2 ring-offset-[#101113]',
+      current && tone === 'up' && 'ring-emerald-400/60',
+      current && tone === 'down' && 'ring-rose-400/60',
+      current && tone === 'flat' && 'ring-sky-400/60',
+    )}>{children ?? icon}</span>
+    <span className={cn('truncate text-center font-bold tracking-wide text-white/65', desktop ? 'text-[9px]' : 'text-[8px] sm:text-[9px]')}>{label}</span>
+  </div>;
 }

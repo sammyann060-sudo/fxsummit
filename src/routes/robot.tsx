@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useServerFn } from '@tanstack/react-start';
 import { toast } from "sonner";
@@ -88,6 +88,7 @@ function SignalIcon({ spinning }: { spinning: boolean }) {
 
 function RobotPage() {
   useTick();
+  const navigate = useNavigate();
   const { state, setRobot, accountMode, realBalance, realTrades, realSettings, siteSettings, user } = useStore();
   const loadMarketHistory = useServerFn(getInhouseMarketHistory);
   const r = state.robot;
@@ -259,17 +260,18 @@ function RobotPage() {
       </div>
 
       <div className="sticky bottom-0 z-10 border-t border-border bg-background px-[12px] pt-[13px] pb-[16px] lg:px-[20px] lg:pb-[18px]">
-        <button
-          onClick={() => setRobot(r.running ? { running: false, paused: false } : { running: true, paused: false })}
-          disabled={!r.running && (!ready || !robotEnabled)}
-          className={cn(
-            "h-[52px] w-full rounded-full text-[16px] font-bold text-primary-foreground shadow-[0_6px_14px_color-mix(in_oklab,var(--primary)_35%,transparent)]",
-            r.running ? "bg-sell" : "bg-primary",
-            !r.running && (!ready || !robotEnabled) && "cursor-not-allowed opacity-50",
-          )}
-        >
-          {r.running ? "Stop trading" : live ? "Start live robot" : "Start demo robot"}
-        </button>
+        {!r.running ? <button
+          onClick={() => {
+            setRobot({ running: true, paused: false });
+            if (typeof window !== 'undefined') window.sessionStorage.setItem('trades-show-robot-controls', '1');
+            void navigate({ to: '/trades' });
+          }}
+          disabled={!ready || !robotEnabled}
+          className={cn("h-[52px] w-full rounded-full bg-primary text-[16px] font-bold text-primary-foreground shadow-[0_6px_14px_color-mix(in_oklab,var(--primary)_35%,transparent)]", (!ready || !robotEnabled) && "cursor-not-allowed opacity-50")}
+        >{live ? "Run live robot" : "Run demo robot"}</button> : <div className="grid grid-cols-2 gap-2">
+          <button onClick={() => { if (typeof window !== 'undefined') window.sessionStorage.setItem('trades-show-robot-controls', '1'); void navigate({ to: '/trades' }); }} className="h-[48px] rounded-full border border-border bg-background text-sm font-bold">Open runs</button>
+          <button onClick={() => setRobot({ running: false, paused: false })} className="h-[48px] rounded-full bg-sell text-sm font-bold text-primary-foreground">Stop</button>
+        </div>}
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowDownToLine, ArrowUpRight, Check, Clock3, FileText, X } from "lucide-react";
 import { format } from "date-fns";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/app/PageHeader";
 import { SymbolIcon } from "@/components/app/icons";
 import { pageHead } from "@/components/app/meta";
@@ -22,10 +22,17 @@ type Tab = 'summary' | 'transactions' | 'journal';
 
 function TradesPage() {
   useTick();
-  const { realTrades, accountMode, state, closePosition } = useStore();
+  const { realTrades, accountMode, state, closePosition, setRobot } = useStore();
   const [tab, setTab] = useState<Tab>('transactions');
   const [selected, setSelected] = useState<Trade | null>(null);
   const [resetAt, setResetAt] = useState(0);
+  const [showRobotControls, setShowRobotControls] = useState(false);
+  useEffect(() => {
+    if (window.sessionStorage.getItem('trades-show-robot-controls') === '1') {
+      setShowRobotControls(true);
+      window.sessionStorage.removeItem('trades-show-robot-controls');
+    }
+  }, []);
   const allTrades = useMemo(() => [...(accountMode === 'real' ? realTrades : state.trades)].filter((trade) => trade.status === 'active' || trade.openedAt >= resetAt).sort((a, b) => b.openedAt - a.openedAt), [accountMode, realTrades, resetAt, state.trades]);
   const closed = allTrades.filter((trade) => trade.status !== 'active');
   const totalStake = allTrades.reduce((sum, trade) => sum + (trade.positionMode ? trade.margin ?? trade.stake : trade.stake), 0);
@@ -77,12 +84,12 @@ function TradesPage() {
       {tab === 'summary' && <section className="mt-5"><div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-bold">Recent activity</h2><span className="text-xs text-muted-foreground">{allTrades.length} transactions</span></div><TransactionTable trades={allTrades.slice(0, 8)} onSelect={setSelected} /></section>}
       {tab === 'journal' && <Journal trades={allTrades} onSelect={setSelected} />}
     </div>
-    <Summary trades={allTrades} totalStake={totalStake} totalPayout={totalPayout} profitLoss={profitLoss} />
+    <Summary trades={allTrades} totalStake={totalStake} totalPayout={totalPayout} profitLoss={profitLoss} showRobotControls={showRobotControls} robotRunning={state.robot.running} robotPaused={state.robot.paused} onRun={() => setRobot({ running: true, paused: false })} onPause={() => setRobot({ paused: true })} onStop={() => setRobot({ running: false, paused: false })} />
     {selected && <TradeDetails trade={selected} onClose={() => setSelected(null)} onClosePosition={() => void closeSelected()} />}
   </div>;
 }
 
-function Summary({ trades, totalStake, totalPayout, profitLoss }: { trades: Trade[]; totalStake: number; totalPayout: number; profitLoss: number }) {
+function Summary({ trades, totalStake, totalPayout, profitLoss, showRobotControls, robotRunning, robotPaused, onRun, onPause, onStop }: { trades: Trade[]; totalStake: number; totalPayout: number; profitLoss: number; showRobotControls: boolean; robotRunning: boolean; robotPaused: boolean; onRun: () => void; onPause: () => void; onStop: () => void }) {
   const won = trades.filter((trade) => trade.status === 'won').length;
   const lost = trades.filter((trade) => trade.status === 'lost').length;
   const unit = trades.some((trade) => trade.account === 'USDT') ? 'USDT' : 'USD';
@@ -94,7 +101,12 @@ function Summary({ trades, totalStake, totalPayout, profitLoss }: { trades: Trad
     ['Contracts won', String(won)],
     ['Total profit/loss', `${profitLoss >= 0 ? '+' : ''}${profitLoss.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${unit}`],
   ];
-  return <section className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-muted/80 px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-4 shadow-[0_-8px_28px_rgba(15,23,42,.09)] backdrop-blur sm:px-6">
+  return <section className="fixed inset-x-0 bottom-[51px] z-40 border-t border-border bg-muted/90 px-4 pb-3 pt-3 shadow-[0_-8px_28px_rgba(15,23,42,.09)] backdrop-blur sm:bottom-0 sm:pb-[max(16px,env(safe-area-inset-bottom))] sm:pt-4 sm:px-6">
+    {showRobotControls && <div className="mx-auto mb-3 grid max-w-6xl grid-cols-3 gap-2 sm:hidden">
+      <button onClick={onRun} className="h-10 rounded-lg bg-primary text-xs font-bold text-primary-foreground">Run</button>
+      <button onClick={onPause} disabled={!robotRunning || robotPaused} className="h-10 rounded-lg border border-border text-xs font-bold disabled:opacity-40">Pause</button>
+      <button onClick={onStop} disabled={!robotRunning} className="h-10 rounded-lg bg-destructive text-xs font-bold text-destructive-foreground disabled:opacity-40">Stop</button>
+    </div>}
     <div className="mx-auto grid max-w-6xl grid-cols-3 gap-x-3 gap-y-5">
     {stats.map(([label, value], index) => <div key={label} className={cn(index === 5 && (profitLoss >= 0 ? 'text-success' : 'text-destructive'))}><div className="text-[11px] font-semibold text-muted-foreground">{label}</div><div className="mt-1 text-sm font-bold tabular-nums sm:text-base">{value}</div></div>)}
     </div>

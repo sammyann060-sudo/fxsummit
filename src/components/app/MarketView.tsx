@@ -1,4 +1,4 @@
-import { ClientOnly, Link } from "@tanstack/react-router";
+import { ClientOnly, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, ChevronDown, Clock3, Globe2, Pause, Play, Plus, X } from "lucide-react";
@@ -46,6 +46,7 @@ const EMOJIS = ["😀", "😎", "🚀", "🔥", "💰", "📈", "📉", "⚠️"
 
 export function MarketView({ desktop = false, overlay, binary = false }: { desktop?: boolean; overlay?: ReactNode; binary?: boolean }) {
   useTick();
+  const navigate = useNavigate();
   const { state, accountMode, realTrades, user, setRobot } = useStore();
   const [symbol, setSymbol] = useState(binary ? "V10" : "BTCUSD");
   const [binaryType, setBinaryType] = useState<BinaryContractType>('up_down');
@@ -156,9 +157,8 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
     onBack={() => setScannerPage(false)}
     onStart={(config) => {
       setRobot({ running: true, paused: false, mode: binary ? 'binary' : 'market', ...config });
-      // Both scanner flows hand control back to the chart once the robot starts.
-      // The Pro dashboard remains available when the user opens the scanner again.
-      setScannerPage(false);
+      if (typeof window !== 'undefined') window.sessionStorage.setItem('trades-show-robot-controls', '1');
+      void navigate({ to: '/trades' });
     }}
     onPause={() => setRobot({ paused: true })}
     onResume={() => setRobot({ running: true, paused: false })}

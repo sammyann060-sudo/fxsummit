@@ -157,7 +157,6 @@ export function MarketView({ desktop = false, overlay, binary = false }: { deskt
     onBack={() => setScannerPage(false)}
     onStart={(config) => {
       setRobot({ running: true, paused: false, mode: binary ? 'binary' : 'market', ...config });
-      if (typeof window !== 'undefined') window.sessionStorage.setItem('trades-show-robot-controls', '1');
       void navigate({ to: '/trades' });
     }}
     onPause={() => setRobot({ paused: true })}

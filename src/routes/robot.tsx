@@ -263,13 +263,13 @@ function RobotPage() {
         {!r.running ? <button
           onClick={() => {
             setRobot({ running: true, paused: false });
-            if (typeof window !== 'undefined') window.sessionStorage.setItem('trades-show-robot-controls', '1');
             void navigate({ to: '/trades' });
           }}
           disabled={!ready || !robotEnabled}
           className={cn("h-[52px] w-full rounded-full bg-primary text-[16px] font-bold text-primary-foreground shadow-[0_6px_14px_color-mix(in_oklab,var(--primary)_35%,transparent)]", (!ready || !robotEnabled) && "cursor-not-allowed opacity-50")}
-        >{live ? "Run live robot" : "Run demo robot"}</button> : <div className="grid grid-cols-2 gap-2">
-          <button onClick={() => { if (typeof window !== 'undefined') window.sessionStorage.setItem('trades-show-robot-controls', '1'); void navigate({ to: '/trades' }); }} className="h-[48px] rounded-full border border-border bg-background text-sm font-bold">Open runs</button>
+        >{live ? "Run live robot" : "Run demo robot"}</button> : <div className="grid grid-cols-3 gap-2">
+          <button onClick={() => void navigate({ to: '/trades' })} className="h-[48px] rounded-full border border-border bg-background text-sm font-bold">Open runs</button>
+          <button onClick={() => setRobot({ paused: !r.paused })} className="h-[48px] rounded-full border border-border bg-background text-sm font-bold">{r.paused ? 'Resume' : 'Pause'}</button>
           <button onClick={() => setRobot({ running: false, paused: false })} className="h-[48px] rounded-full bg-sell text-sm font-bold text-primary-foreground">Stop</button>
         </div>}
       </div>

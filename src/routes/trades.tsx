@@ -26,13 +26,7 @@ function TradesPage() {
   const [tab, setTab] = useState<Tab>('transactions');
   const [selected, setSelected] = useState<Trade | null>(null);
   const [resetAt, setResetAt] = useState(0);
-  const [showRobotControls, setShowRobotControls] = useState(false);
-  useEffect(() => {
-    if (window.sessionStorage.getItem('trades-show-robot-controls') === '1') {
-      setShowRobotControls(true);
-      window.sessionStorage.removeItem('trades-show-robot-controls');
-    }
-  }, []);
+  const showRobotControls = state.robot.startedAt !== undefined;
   const allTrades = useMemo(() => [...(accountMode === 'real' ? realTrades : state.trades)].filter((trade) => trade.status === 'active' || trade.openedAt >= resetAt).sort((a, b) => b.openedAt - a.openedAt), [accountMode, realTrades, resetAt, state.trades]);
   const closed = allTrades.filter((trade) => trade.status !== 'active');
   const totalStake = allTrades.reduce((sum, trade) => sum + (trade.positionMode ? trade.margin ?? trade.stake : trade.stake), 0);
@@ -103,7 +97,7 @@ function Summary({ trades, totalStake, totalPayout, profitLoss, showRobotControl
   ];
   return <section className="fixed inset-x-0 bottom-[51px] z-40 border-t border-border bg-muted/90 px-4 pb-3 pt-3 shadow-[0_-8px_28px_rgba(15,23,42,.09)] backdrop-blur sm:bottom-0 sm:pb-[max(16px,env(safe-area-inset-bottom))] sm:pt-4 sm:px-6">
     {showRobotControls && <div className="mx-auto mb-3 grid max-w-6xl grid-cols-3 gap-2 sm:hidden">
-      <button onClick={onRun} className="h-10 rounded-lg bg-primary text-xs font-bold text-primary-foreground">Run</button>
+      <button onClick={onRun} disabled={robotRunning && !robotPaused} className="h-10 rounded-lg bg-primary text-xs font-bold text-primary-foreground disabled:opacity-40">{robotPaused || !robotRunning ? 'Run' : 'Running'}</button>
       <button onClick={onPause} disabled={!robotRunning || robotPaused} className="h-10 rounded-lg border border-border text-xs font-bold disabled:opacity-40">Pause</button>
       <button onClick={onStop} disabled={!robotRunning} className="h-10 rounded-lg bg-destructive text-xs font-bold text-destructive-foreground disabled:opacity-40">Stop</button>
     </div>}
